@@ -1,0 +1,11 @@
+.env
+*.log
+.idea/
+.vscode/
+node_modules/
+target/
+__pycache__/
+.DS_Store
+knowledge/
+data/
+*.pdf
