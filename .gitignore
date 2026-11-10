@@ -1,11 +1,26 @@
+# secretos y config local
 .env
-*.log
+.env.*
+!.env.example
+
+# datos de la empresa: nunca al repo
+/knowledge/
+/data/
+*.pdf
+
+# sistema / editores
+.DS_Store
 .idea/
 .vscode/
+
+# build y dependencias
 node_modules/
+dist/
+build/
 target/
+.gradle/
 __pycache__/
-.DS_Store
-knowledge/
-data/
-*.pdf
+*.pyc
+.venv/
+coverage/
+*.log

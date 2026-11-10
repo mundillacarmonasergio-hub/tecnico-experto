@@ -1,23 +1,43 @@
 # Técnico experto por máquina
 
-## Paso 1: base de datos
+App para reducir el tiempo de parada de la maquinaria. El operario escanea el
+QR de la máquina, describe el fallo y recibe causas probables, pasos de
+reparación, avisos de seguridad y las fuentes (manual / incidencias previas).
+Todo corre en el servidor de la empresa con un LLM local.
+
+## Estructura
+
+| Carpeta | Contenido | Paso |
+|---|---|---|
+| `db/` | init de PostgreSQL y datos de ejemplo | 1 (hecho) |
+| `backend/` | API Spring Boot (+ migraciones Flyway) | 2-4, 7 |
+| `frontend/` | React + TypeScript | 5-6 |
+| `ai-service/` | FastAPI: RAG y clasificador | 8-10 |
+| `scripts/` | utilidades (generar QR, importar manuales) | 11 |
+| `docs/` | arquitectura, roadmap y decisiones (ADR) | |
+
+El estado de cada paso está en [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Arranque rápido (paso 1: base de datos)
+
+Necesitas Docker. Desde la raíz:
 
 ```bash
-cp .env.example .env            # rellenar las dos contraseñas
+cat > .env <<EOT
+DB_NAME=tecnico
+DB_PORT=5432
+DB_OWNER_USER=tecnico_owner
+DB_OWNER_PASSWORD=$(openssl rand -hex 24)
+DB_APP_USER=tecnico_app
+DB_APP_PASSWORD=$(openssl rand -hex 24)
+EOT
+
 docker compose up -d postgres
 docker compose run --rm flyway
 ```
 
-Para comprobar que ha ido bien:
+Más detalle en [db/README.md](db/README.md). El `.env` no se sube a git.
 
-```bash
-docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT uid, name FROM machines;"'
-```
+## Cómo trabajamos
 
-Si se tocan los scripts de `db/init` o los usuarios hay que recrear el volumen
-(`docker compose down -v`), que borra los datos de dev.
-
-Ojo:
-- el `.env` no se sube a git
-- la app usa `DB_APP_USER`, que no puede modificar el esquema
-- en prod el owner no debería ser superusuario y hay que quitar `db/dev-seed` de `FLYWAY_LOCATIONS`
+Mira [CONTRIBUTING.md](CONTRIBUTING.md).

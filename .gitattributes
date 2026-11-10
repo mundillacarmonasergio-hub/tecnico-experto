@@ -1,0 +1,4 @@
+# finales de línea siempre LF, si no el .sh falla en Windows ("bad interpreter")
+* text=auto eol=lf
+*.sh text eol=lf
+*.sql text eol=lf
