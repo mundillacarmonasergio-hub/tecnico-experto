@@ -3,7 +3,7 @@
 | Paso | Qué se desarrolla | Estado |
 |---|---|---|
 | 1 | Base de datos: Compose, PostgreSQL + pgvector, esquema Flyway, datos de ejemplo | Hecho |
-| 2 | Spring Boot: proyecto base, conexión a la BD, config segura | Pendiente |
+| 2 | Spring Boot: proyecto base, conexión a la BD, config segura | En curso |
 | 3 | Usuarios, login con JWT y roles (operario, técnico, admin) | Pendiente |
 | 4 | Máquinas: ficha por `uid` del QR | Pendiente |
 | 5 | React + TypeScript: base, login y navegación | Pendiente |

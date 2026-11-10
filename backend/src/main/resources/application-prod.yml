@@ -1,0 +1,7 @@
+# perfil prod: logs en JSON (formato ECS), fáciles de procesar
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    root: INFO
