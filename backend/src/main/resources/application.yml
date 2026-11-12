@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: tecnico-backend
+
+  datasource:
+    # sin valores por defecto para usuario, contraseña ni nombre de BD:
+    # si falta alguno, la app no arranca (mejor eso que arrancar mal configurada)
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME}
+    username: ${DB_APP_USER}
+    password: ${DB_APP_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 5000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      # la app no toca el esquema: lo crea Flyway. Aquí solo se comprueba que
+      # las entidades casan con las tablas
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: 8080
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+    include-exception: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

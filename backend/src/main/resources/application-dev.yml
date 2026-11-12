@@ -1,0 +1,4 @@
+# perfil dev: solo cambia el nivel de log
+logging:
+  level:
+    com.tecnicoexperto: DEBUG

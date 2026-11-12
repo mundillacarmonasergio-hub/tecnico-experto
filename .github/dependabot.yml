@@ -1,0 +1,12 @@
+# avisa con un PR cuando hay versiones nuevas de imágenes y dependencias
+version: 2
+updates:
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "maven"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
