@@ -43,3 +43,17 @@ management:
   endpoint:
     health:
       show-details: never
+
+app:
+  jwt:
+    # base64, mínimo 32 bytes. Sin valor por defecto a propósito:
+    #   openssl rand -base64 48
+    secret: ${JWT_SECRET}
+    issuer: tecnico-experto
+    access-ttl: 15m
+  bootstrap-admin:
+    # solo se usa si la tabla users está vacía (primer arranque). Después hay
+    # que quitar estas variables del entorno
+    username: ${BOOTSTRAP_ADMIN_USERNAME:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    display-name: Administrador
