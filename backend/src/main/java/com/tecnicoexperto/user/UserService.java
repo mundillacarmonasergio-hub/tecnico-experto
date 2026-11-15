@@ -1,0 +1,69 @@
+package com.tecnicoexperto.user;
+
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.tecnicoexperto.common.error.ConflictException;
+
+@Service
+public class UserService {
+
+    // mismo formato que el CHECK de la tabla
+    private static final Pattern USERNAME = Pattern.compile("^[a-z0-9._-]{3,50}$");
+
+    private final UserRepository users;
+    private final PasswordEncoder encoder;
+
+    UserService(UserRepository users, PasswordEncoder encoder) {
+        this.users = users;
+        this.encoder = encoder;
+    }
+
+    @Transactional
+    public User create(String username, String displayName, String rawPassword, Role role) {
+        String normalized = normalize(username);
+        if (!USERNAME.matcher(normalized).matches()) {
+            throw new IllegalArgumentException("Nombre de usuario no válido");
+        }
+        if (rawPassword == null || rawPassword.length() < 12 || rawPassword.length() > 128) {
+            throw new IllegalArgumentException("La contraseña debe tener entre 12 y 128 caracteres");
+        }
+        if (users.existsByUsername(normalized)) {
+            throw new ConflictException("El nombre de usuario ya existe");
+        }
+
+        User user = User.create(normalized, displayName.trim(), encoder.encode(rawPassword), role);
+        try {
+            return users.saveAndFlush(user);
+        } catch (DataIntegrityViolationException e) {
+            // dos peticiones a la vez con el mismo nombre: gana la primera
+            throw new ConflictException("El nombre de usuario ya existe");
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<User> findByUsername(String username) {
+        return users.findByUsername(normalize(username));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<User> findById(UUID id) {
+        return users.findById(id);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean hasAnyUser() {
+        return users.count() > 0;
+    }
+
+    private static String normalize(String username) {
+        return username.trim().toLowerCase(Locale.ROOT);
+    }
+}

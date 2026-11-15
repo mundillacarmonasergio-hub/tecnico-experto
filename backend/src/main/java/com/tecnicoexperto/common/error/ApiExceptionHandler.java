@@ -15,12 +15,26 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 /**
  * Errores de la API en formato ProblemDetail (RFC 9457).
  * Los errores de Spring MVC (validación, JSON mal formado...) los trata la clase
- * padre. Aquí solo se cubre lo inesperado.
+ * padre. Aquí van los nuestros y lo inesperado.
  */
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    @ExceptionHandler(AuthenticationFailedException.class)
+    public ProblemDetail authenticationFailed(AuthenticationFailedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+        problem.setTitle("No autenticado");
+        return problem;
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ProblemDetail conflict(ConflictException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Conflicto");
+        return problem;
+    }
 
     @ExceptionHandler(Exception.class)
     public ProblemDetail unexpected(Exception ex) throws Exception {
