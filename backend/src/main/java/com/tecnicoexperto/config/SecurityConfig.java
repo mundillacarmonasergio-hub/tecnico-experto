@@ -20,7 +20,8 @@ import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 
 /**
- * Todo cerrado por defecto. Públicos: el health check y el login.
+ * Todo cerrado por defecto. Públicos: el health check y el login/refresh/logout
+ * (que se autentican con la contraseña o con el refresh token).
  * Los endpoints de administración se protegen aquí (por URL) y además con
  * @PreAuthorize, para que un fallo en una de las dos capas no abra la puerta.
  */
@@ -38,7 +39,8 @@ class SecurityConfig {
             .formLogin(AbstractHttpConfigurer::disable)
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                .requestMatchers(HttpMethod.POST,
+                        "/api/auth/login", "/api/auth/refresh", "/api/auth/logout").permitAll()
                 // el orden importa: /me va antes que el resto de /api/users
                 .requestMatchers("/api/users/me").authenticated()
                 .requestMatchers("/api/users", "/api/users/**").hasRole("ADMIN")

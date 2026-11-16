@@ -5,12 +5,14 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.tecnicoexperto.common.error.ConflictException;
+import com.tecnicoexperto.common.error.NotFoundException;
 
 @Service
 public class UserService {
@@ -20,10 +22,12 @@ public class UserService {
 
     private final UserRepository users;
     private final PasswordEncoder encoder;
+    private final ApplicationEventPublisher events;
 
-    UserService(UserRepository users, PasswordEncoder encoder) {
+    UserService(UserRepository users, PasswordEncoder encoder, ApplicationEventPublisher events) {
         this.users = users;
         this.encoder = encoder;
+        this.events = events;
     }
 
     @Transactional
@@ -45,6 +49,21 @@ public class UserService {
         } catch (DataIntegrityViolationException e) {
             // dos peticiones a la vez con el mismo nombre: gana la primera
             throw new ConflictException("El nombre de usuario ya existe");
+        }
+    }
+
+    /** Activa o desactiva un usuario. Al desactivarlo se cierran sus sesiones. */
+    @Transactional
+    public void setEnabled(UUID id, boolean enabled) {
+        User user = users.findById(id).orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
+        if (enabled) {
+            user.enable();
+        } else {
+            user.disable();
+        }
+        users.saveAndFlush(user);
+        if (!enabled) {
+            events.publishEvent(new UserDisabledEvent(id));
         }
     }
 

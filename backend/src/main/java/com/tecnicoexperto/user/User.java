@@ -58,6 +58,10 @@ public class User {
         this.enabled = false;
     }
 
+    public void enable() {
+        this.enabled = true;
+    }
+
     public UUID getId() {
         return id;
     }

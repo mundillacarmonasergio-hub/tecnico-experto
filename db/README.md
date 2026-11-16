@@ -1,4 +1,4 @@
-# Base de datos (paso 1)
+# Base de datos
 
 ```bash
 docker compose up -d postgres
@@ -20,6 +20,15 @@ Ojo:
 - `db/init/01-roles-and-extensions.sh` tiene que ser ejecutable (`chmod +x`), si no
   Postgres no lo corre y falla Flyway con `type "vector" does not exist`
 - en prod el owner no debería ser superusuario y hay que quitar `db/dev-seed` de `FLYWAY_LOCATIONS`
+
+## Migraciones y datos de ejemplo
+
+- Las migraciones están en `backend/src/main/resources/db/migration` (V1, V2...).
+  Nunca se edita una ya aplicada: se crea otra nueva.
+- Los datos de ejemplo van en `db/dev-seed/afterMigrate__dev_seed.sql`, que
+  Flyway ejecuta después de cada migrate. Por eso son idempotentes
+  (`ON CONFLICT DO NOTHING`). Antes eran una `V100`, y eso hacía que Flyway
+  rechazara cualquier migración nueva con número menor.
 
 ## Versiones de las imágenes
 

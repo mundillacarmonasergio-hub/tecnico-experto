@@ -10,7 +10,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * mensajes de error nunca incluyen el secreto.
  */
 @ConfigurationProperties(prefix = "app.jwt")
-public record JwtProperties(String secret, String issuer, Duration accessTtl) {
+public record JwtProperties(
+        String secret,
+        String issuer,
+        Duration accessTtl,
+        Duration refreshTtl,
+        Duration sessionMax) {
 
     public JwtProperties {
         if (secret == null || secret.isBlank()) {
@@ -28,10 +33,20 @@ public record JwtProperties(String secret, String issuer, Duration accessTtl) {
         if (issuer == null || issuer.isBlank()) {
             throw new IllegalArgumentException("Falta app.jwt.issuer");
         }
-        if (accessTtl == null || accessTtl.isZero() || accessTtl.isNegative()
-                || accessTtl.compareTo(Duration.ofHours(1)) > 0) {
+        if (invalid(accessTtl, Duration.ofSeconds(1), Duration.ofHours(1))) {
             throw new IllegalArgumentException("app.jwt.access-ttl tiene que estar entre 1 segundo y 1 hora");
         }
+        if (invalid(refreshTtl, Duration.ofMinutes(1), Duration.ofDays(7))) {
+            throw new IllegalArgumentException("app.jwt.refresh-ttl tiene que estar entre 1 minuto y 7 días");
+        }
+        if (invalid(sessionMax, refreshTtl, Duration.ofDays(30))) {
+            throw new IllegalArgumentException(
+                    "app.jwt.session-max tiene que estar entre refresh-ttl y 30 días");
+        }
+    }
+
+    private static boolean invalid(Duration value, Duration min, Duration max) {
+        return value == null || value.compareTo(min) < 0 || value.compareTo(max) > 0;
     }
 
     byte[] secretBytes() {
@@ -41,6 +56,7 @@ public record JwtProperties(String secret, String issuer, Duration accessTtl) {
     // el record por defecto imprimiría el secreto en cualquier log o error
     @Override
     public String toString() {
-        return "JwtProperties[issuer=" + issuer + ", accessTtl=" + accessTtl + "]";
+        return "JwtProperties[issuer=" + issuer + ", accessTtl=" + accessTtl
+                + ", refreshTtl=" + refreshTtl + ", sessionMax=" + sessionMax + "]";
     }
 }
