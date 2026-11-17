@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from 'react'
 import {
   BrowserRouter,
@@ -11,8 +12,12 @@ import {
   Route,
   Routes,
   useNavigate,
+  useLocation,
+  Link,
 } from 'react-router'
 import { login, logoutSession, refreshSession, type Session } from './auth/api'
+import { MachinePage } from './machines/MachinePage'
+import { validMachineUid } from './machines/api'
 import './App.css'
 
 function Login({
@@ -23,6 +28,7 @@ function Login({
   notice: string
 }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -36,7 +42,11 @@ function Login({
     try {
       const next = await login(username, password)
       onAuthenticated(next)
-      navigate('/', { replace: true })
+      const from = (location.state as { from?: unknown } | null)?.from
+      const destination = typeof from === 'string' && /^\/machines\/[A-Za-z0-9_-]{1,64}$/.test(from)
+        ? from
+        : '/'
+      navigate(destination, { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión.')
     } finally {
@@ -94,6 +104,9 @@ function Dashboard({
 }) {
   const [status, setStatus] = useState('Verificando usuario...')
   const [refreshResult, setRefreshResult] = useState('')
+  const [machineUid, setMachineUid] = useState('PRENSA-03')
+  const [machineError, setMachineError] = useState('')
+  const navigate = useNavigate()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -143,6 +156,32 @@ function Dashboard({
       <p>Bienvenido a Técnico Experto.</p>
       <p role="status">{status}</p>
 
+      <section className="machine-access" aria-label="Acceso a máquinas">
+        <h2>Consultar una máquina</h2>
+        <p>Prueba con <Link to="/machines/PRENSA-03">PRENSA-03</Link>, la máquina de demostración.</p>
+        <form onSubmit={(event) => {
+          event.preventDefault()
+          const uid = machineUid.trim().toUpperCase()
+          if (!validMachineUid(uid)) {
+            setMachineError('Introduce un identificador válido (letras, números, guiones o guion bajo).')
+            return
+          }
+          setMachineError('')
+          navigate(`/machines/${encodeURIComponent(uid)}`)
+        }}>
+          <label htmlFor="machine-uid">Código de máquina</label>
+          <input
+            id="machine-uid"
+            value={machineUid}
+            onChange={(event) => setMachineUid(event.target.value)}
+            placeholder="Ej.: PRENSA-03"
+            required
+          />
+          <button type="submit">Abrir ficha</button>
+        </form>
+        {machineError && <p role="alert" className="machine-input-error">{machineError}</p>}
+      </section>
+
       {import.meta.env.DEV && (
         <>
           <button type="button" onClick={() => void testRefresh()} disabled={loggingOut}>
@@ -158,6 +197,12 @@ function Dashboard({
       </button>
     </main>
   )
+}
+
+function RequireSession({ session, children }: { session: Session | null; children: ReactNode }) {
+  const location = useLocation()
+  if (session) return children
+  return <Navigate to="/login" replace state={{ from: location.pathname }} />
 }
 
 export default function App() {
@@ -301,6 +346,20 @@ export default function App() {
             ) : (
               <Navigate to="/login" replace />
             )}
+          />
+          <Route
+            path="/machines/:uid"
+            element={
+              <RequireSession session={session}>
+                <MachinePage
+                  accessToken={session?.accessToken ?? ''}
+                  onRefresh={renewAccess}
+                  onLogout={() => void handleLogout()}
+                  loggingOut={loggingOut}
+                  logoutError={logoutError}
+                />
+              </RequireSession>
+            }
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
