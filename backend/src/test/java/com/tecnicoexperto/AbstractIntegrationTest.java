@@ -61,6 +61,10 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.datasource.username", () -> "test");
         registry.add("spring.datasource.password", () -> "test");
         registry.add("app.jwt.secret", () -> TEST_JWT_SECRET);
+        // todos los tests salen de la misma IP (127.0.0.1): el límite por IP se
+        // sube para que unos tests no bloqueen a otros. El límite por IP se prueba
+        // aparte, en LoginThrottleTest
+        registry.add("app.login.max-failures-per-ip", () -> "1000");
     }
 
     @Value("${local.server.port}")
@@ -90,10 +94,18 @@ public abstract class AbstractIntegrationTest {
         return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
-    protected static String tokenFrom(HttpResponse<String> loginResponse) {
-        Matcher matcher = Pattern.compile("\"accessToken\":\"([^\"]+)\"").matcher(loginResponse.body());
+    protected static String tokenFrom(HttpResponse<String> response) {
+        return field(response, "accessToken");
+    }
+
+    protected static String refreshTokenFrom(HttpResponse<String> response) {
+        return field(response, "refreshToken");
+    }
+
+    private static String field(HttpResponse<String> response, String name) {
+        Matcher matcher = Pattern.compile("\"" + name + "\":\"([^\"]+)\"").matcher(response.body());
         if (!matcher.find()) {
-            throw new AssertionError("La respuesta no trae accessToken: " + loginResponse.statusCode());
+            throw new AssertionError("La respuesta no trae " + name + ": " + response.statusCode());
         }
         return matcher.group(1);
     }

@@ -51,6 +51,15 @@ app:
     secret: ${JWT_SECRET}
     issuer: tecnico-experto
     access-ttl: 15m
+    # un refresh token vale 12 h desde que se emite (o se rota)...
+    refresh-ttl: 12h
+    # ...pero la sesión entera caduca a los 7 días aunque se vaya renovando
+    session-max: 7d
+  login:
+    # fallos permitidos en la ventana antes de bloquear (el siguiente da 429)
+    max-failures-per-user: 5
+    max-failures-per-ip: 20
+    window: 15m
   bootstrap-admin:
     # solo se usa si la tabla users está vacía (primer arranque). Después hay
     # que quitar estas variables del entorno

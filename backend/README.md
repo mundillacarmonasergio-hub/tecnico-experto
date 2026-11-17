@@ -1,6 +1,6 @@
 # Backend (Spring Boot)
 
-Java 21 + Spring Boot 4.1. Estado: paso 3A (usuarios, login y roles).
+Java 21 + Spring Boot 4.1. Estado: paso 3 completo (usuarios, login, roles y sesiones).
 
 ## Requisitos
 - JDK 21 y Maven 3.9+
@@ -38,18 +38,30 @@ mvn spring-boot:run
 | Método y ruta | Quién | Qué hace |
 |---|---|---|
 | `GET /actuator/health` | público | estado de la app y la BD |
-| `POST /api/auth/login` | público | `{username, password}` → `{accessToken, tokenType, expiresIn}` |
+| `POST /api/auth/login` | público | `{username, password}` → `{accessToken, tokenType, expiresIn, refreshToken}` |
+| `POST /api/auth/refresh` | con refresh token | `{refreshToken}` → tokens nuevos (el viejo deja de valer) |
+| `POST /api/auth/logout` | con refresh token | `{refreshToken}` → 204, cierra la sesión |
 | `GET /api/users/me` | cualquier usuario con token | datos del usuario del token |
 | `POST /api/users` | solo ADMIN | crea un usuario (`username`, `displayName`, `password`, `role`) |
+| `POST /api/users/{id}/disable` | solo ADMIN | desactiva al usuario y cierra sus sesiones |
+| `POST /api/users/{id}/enable` | solo ADMIN | lo vuelve a activar |
 
-El token va en la cabecera `Authorization: Bearer <token>` y caduca a los 15 minutos.
-Los errores salen en formato ProblemDetail (RFC 9457).
+El token de acceso va en `Authorization: Bearer <token>` y caduca a los 15 minutos.
+El refresh token vale 12 horas desde que se emite, se usa una sola vez y la sesión
+completa caduca a los 7 días. Los errores salen en formato ProblemDetail (RFC 9457).
 
 ## Notas
 - La app entra con `DB_APP_USER` (sin permisos DDL). Flyway NO corre dentro de la
   app: lo hace el servicio `flyway` del compose con el owner.
 - Contraseñas con Argon2id (19 MiB, 2 iteraciones). Mínimo 12 caracteres, máximo 128.
-- Un usuario desactivado deja de poder entrar y `/api/users/me` ya le da 401; los
-  demás endpoints lo notarán cuando caduque su token (paso 3B: refresh tokens).
+- Refresh tokens: en la BD solo se guarda su hash. Si llega uno ya usado se cierra
+  toda la sesión (señal de que lo han copiado).
+- Límite de intentos de login: 5 fallos por usuario y 20 por IP cada 15 minutos; el
+  siguiente da 429 con `Retry-After`. Está en memoria, así que se reinicia con la app.
+  Detrás de un proxy la IP será la del proxy hasta configurar `forward-headers-strategy`
+  (paso 12).
+- Un usuario desactivado pierde sus sesiones al momento y `/api/users/me` ya le da
+  401; con los demás endpoints puede seguir hasta que caduque su token de acceso
+  (15 minutos como máximo).
 - Perfiles: sin perfil = config segura; `dev` solo sube el nivel de log;
   `prod` saca los logs en JSON. Se activa con `SPRING_PROFILES_ACTIVE=dev`.
