@@ -44,6 +44,10 @@ class SecurityConfig {
                 // el orden importa: /me va antes que el resto de /api/users
                 .requestMatchers("/api/users/me").authenticated()
                 .requestMatchers("/api/users", "/api/users/**").hasRole("ADMIN")
+                // consultar máquinas: cualquier usuario con sesión. Crear, modificar o
+                // desactivar: solo ADMIN (la regla de GET va antes)
+                .requestMatchers(HttpMethod.GET, "/api/machines", "/api/machines/**").authenticated()
+                .requestMatchers("/api/machines", "/api/machines/**").hasRole("ADMIN")
                 .anyRequest().authenticated())
             .oauth2ResourceServer(oauth -> oauth
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))

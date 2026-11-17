@@ -1,6 +1,6 @@
 # Backend (Spring Boot)
 
-Java 21 + Spring Boot 4.1. Estado: paso 3 completo (usuarios, login, roles y sesiones).
+Java 21 + Spring Boot 4.1. Estado: paso 4 (máquinas).
 
 ## Requisitos
 - JDK 21 y Maven 3.9+
@@ -45,10 +45,22 @@ mvn spring-boot:run
 | `POST /api/users` | solo ADMIN | crea un usuario (`username`, `displayName`, `password`, `role`) |
 | `POST /api/users/{id}/disable` | solo ADMIN | desactiva al usuario y cierra sus sesiones |
 | `POST /api/users/{id}/enable` | solo ADMIN | lo vuelve a activar |
+| `GET /api/machines/{uid}` | cualquier usuario con token | ficha de la máquina (el `uid` es el del QR); 404 si no existe o está desactivada |
+| `GET /api/machines?page=0&size=20` | cualquier usuario con token | listado paginado (tamaño máximo 50) |
+| `POST /api/machines` | solo ADMIN | da de alta una máquina |
+| `PUT /api/machines/{uid}` | solo ADMIN | modifica su ficha (el `uid` no cambia) |
+| `POST /api/machines/{uid}/deactivate` y `/activate` | solo ADMIN | retira o recupera la máquina |
 
 El token de acceso va en `Authorization: Bearer <token>` y caduca a los 15 minutos.
 El refresh token vale 12 horas desde que se emite, se usa una sola vez y la sesión
 completa caduca a los 7 días. Los errores salen en formato ProblemDetail (RFC 9457).
+
+## Máquinas
+- El `uid` es lo que lleva el QR: mayúsculas, números y guiones, de 3 a 32 caracteres.
+  No cambia nunca, porque ya estaría impreso en la máquina.
+- La búsqueda por `uid` no distingue mayúsculas. Un `uid` mal formado, inexistente o de
+  una máquina desactivada da el mismo 404; solo un ADMIN ve las desactivadas.
+- Cada consulta de una ficha queda en el log con la máquina y el usuario.
 
 ## Notas
 - La app entra con `DB_APP_USER` (sin permisos DDL). Flyway NO corre dentro de la

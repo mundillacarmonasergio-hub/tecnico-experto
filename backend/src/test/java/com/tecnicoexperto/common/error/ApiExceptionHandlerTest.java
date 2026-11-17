@@ -45,4 +45,12 @@ class ApiExceptionHandlerTest {
 
         assertThat(problem.getStatus()).isEqualTo(404);
     }
+
+    @Test
+    void una_peticion_con_datos_absurdos_responde_400() {
+        ProblemDetail problem = handler.badRequest(new BadRequestException("Fechas incoherentes"));
+
+        assertThat(problem.getStatus()).isEqualTo(400);
+        assertThat(problem.getDetail()).isEqualTo("Fechas incoherentes");
+    }
 }
