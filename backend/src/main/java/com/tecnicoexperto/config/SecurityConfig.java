@@ -1,5 +1,6 @@
 package com.tecnicoexperto.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -17,51 +18,71 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import jakarta.servlet.DispatcherType;
 
 /**
- * Todo cerrado por defecto. Públicos: el health check y el login/refresh/logout
- * (que se autentican con la contraseña o con el refresh token).
- * Los endpoints de administración se protegen aquí (por URL) y además con
- * @PreAuthorize, para que un fallo en una de las dos capas no abra la puerta.
+ * API cerrada por defecto. JWT en cabecera en las rutas de negocio.
+ * Solo los nuevos endpoints /api/auth/browser/* reciben cookies de refresh.
  */
 @Configuration
 @EnableMethodSecurity
 class SecurityConfig {
 
+    @Value("${TECNICO_COOKIE_SECURE:true}")
+    private boolean secureCookie;
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        // La cookie CSRF es independiente de la cookie HttpOnly del refresh token.
+        // Se obtiene el valor CSRF de GET /api/auth/browser/csrf, no leyendo cookies.
+        CookieCsrfTokenRepository csrfRepo = new CookieCsrfTokenRepository();
+        csrfRepo.setCookiePath("/api/auth/browser");
+        csrfRepo.setCookieCustomizer(cookie -> cookie
+                .httpOnly(true)
+                .secure(secureCookie)
+                .sameSite("Strict"));
+
         http
-            // API sin sesión ni cookies (JWT en la cabecera), así que no hay CSRF que proteger
-            .csrf(AbstractHttpConfigurer::disable)
+            // Mantener el contrato previo de JWT sin cookies. Exigir CSRF
+            // exclusivamente en las nuevas acciones de navegador con cookies.
+            .csrf(csrf -> csrf
+                .csrfTokenRepository(csrfRepo)
+                .requireCsrfProtectionMatcher(request ->
+                    "POST".equals(request.getMethod())
+                    && request.getRequestURI().startsWith(
+                        request.getContextPath() + "/api/auth/browser/")))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .httpBasic(AbstractHttpConfigurer::disable)
             .formLogin(AbstractHttpConfigurer::disable)
             .authorizeHttpRequests(auth -> auth
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/auth/browser/csrf").permitAll()
                 .requestMatchers(HttpMethod.POST,
-                        "/api/auth/login", "/api/auth/refresh", "/api/auth/logout").permitAll()
-                // el orden importa: /me va antes que el resto de /api/users
+                    "/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
+                    "/api/auth/browser/login", "/api/auth/browser/refresh",
+                    "/api/auth/browser/logout").permitAll()
                 .requestMatchers("/api/users/me").authenticated()
                 .requestMatchers("/api/users", "/api/users/**").hasRole("ADMIN")
-                // consultar máquinas: cualquier usuario con sesión. Crear, modificar o
-                // desactivar: solo ADMIN (la regla de GET va antes)
-                .requestMatchers(HttpMethod.GET, "/api/machines", "/api/machines/**").authenticated()
+                .requestMatchers(HttpMethod.GET,
+                    "/api/machines", "/api/machines/**").authenticated()
                 .requestMatchers("/api/machines", "/api/machines/**").hasRole("ADMIN")
                 .anyRequest().authenticated())
             .oauth2ResourceServer(oauth -> oauth
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
-            // sin esto Spring devuelve 403 a un usuario anónimo; lo correcto es 401
-            .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+            .exceptionHandling(e -> e.authenticationEntryPoint(
+                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .headers(h -> h
                 .contentTypeOptions(Customizer.withDefaults())
                 .frameOptions(f -> f.deny())
                 .referrerPolicy(r -> r.policy(ReferrerPolicy.NO_REFERRER))
-                .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'")));
+                .contentSecurityPolicy(csp -> csp.policyDirectives(
+                    "default-src 'none'; frame-ancestors 'none'")));
         return http.build();
     }
 
-    // el claim "role" del token (ADMIN, TECNICO, OPERARIO) pasa a ser ROLE_xxx
     private JwtAuthenticationConverter jwtAuthenticationConverter() {
         JwtGrantedAuthoritiesConverter authorities = new JwtGrantedAuthoritiesConverter();
         authorities.setAuthoritiesClaimName("role");
@@ -72,16 +93,11 @@ class SecurityConfig {
         return converter;
     }
 
-    // Argon2id con los parámetros mínimos que recomienda OWASP:
-    // 19 MiB de memoria, 2 iteraciones, 1 hilo
     @Bean
     PasswordEncoder passwordEncoder() {
         return new Argon2PasswordEncoder(16, 32, 1, 19456, 2);
     }
 
-    // Sin ningún UserDetailsService Spring Boot se inventa un usuario "user" con
-    // contraseña aleatoria en el log. El login lo hace AuthService, así que este
-    // bean vacío solo sirve para que no ocurra eso.
     @Bean
     UserDetailsService sinUsuarios() {
         return new InMemoryUserDetailsManager();
