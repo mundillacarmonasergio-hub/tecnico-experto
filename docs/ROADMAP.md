@@ -5,7 +5,7 @@
 | 1 | Base de datos: Compose, PostgreSQL + pgvector, esquema Flyway, datos de ejemplo | Hecho |
 | 2 | Spring Boot: proyecto base, conexión a la BD, config segura | Hecho |
 | 3 | Usuarios, login con JWT y roles, refresh tokens y límite de intentos | Hecho |
-| 4 | Máquinas: ficha por `uid` del QR | Pendiente |
+| 4 | Máquinas: ficha por `uid` del QR | Hecho |
 | 5 | React + TypeScript: base, login y navegación | Pendiente |
 | 6 | Página de la máquina y escáner QR | Pendiente |
 | 7 | Incidencias y chat en Spring, con IA simulada | Pendiente |
