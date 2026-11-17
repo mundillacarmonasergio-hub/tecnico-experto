@@ -1,0 +1,92 @@
+.machine-page {
+  width: min(100% - 2rem, 860px);
+  margin: 3rem auto;
+  font-family: inherit;
+}
+.machine-nav, .machine-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.machine-nav { margin-bottom: 1.5rem; }
+.machine-card {
+  border: 1px solid #4b5563;
+  border-radius: 1rem;
+  padding: clamp(1rem, 4vw, 2rem);
+  background: #1f2937;
+  color: #f9fafb;
+}
+.machine-card h1 { font-size: clamp(1.5rem, 4vw, 2.2rem); margin: .2rem 0 1rem; }
+.machine-eyebrow { font-size: .9rem; opacity: .75; margin: 0; }
+.machine-status-active, .machine-status-inactive {
+  padding: .4rem .8rem;
+  border-radius: 999px;
+  font-size: .85rem;
+  border: 1px solid;
+  white-space: nowrap;
+}
+.machine-status-active { color: #86efac; border-color: #22c55e; }
+.machine-status-inactive { color: #fca5a5; border-color: #ef4444; }
+.machine-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.machine-fields > div { border-top: 1px solid #4b5563; padding-top: .8rem; }
+.machine-fields dt { font-size: .875rem; opacity: .75; }
+.machine-fields dd { font-weight: 600; margin: .25rem 0 0; overflow-wrap: anywhere; }
+.machine-note { margin-top: 1.5rem; opacity: .75; font-size: .9rem; }
+.machine-alert { color: #fca5a5; }
+.machine-access { margin-top: 1.5rem; display: grid; gap: .65rem; }
+.machine-access form { display: flex; align-items: stretch; gap: .5rem; flex-wrap: wrap; }
+.machine-access input { min-width: 12rem; flex: 1; }
+.machine-access .machine-input-error { color: #fca5a5; }
+
+
+/* Paso 6B: QR asociado a la ficha, con etiqueta imprimible. */
+.machine-qr-section {
+  border-top: 1px solid #4b5563;
+  margin-top: 1.8rem;
+  padding-top: 1.5rem;
+}
+.machine-qr-section h2 { font-size: 1.25rem; margin: 0 0 .3rem; }
+.machine-qr-section > p { line-height: 1.5; }
+.machine-qr-label {
+  background: white;
+  color: #111827;
+  border-radius: .75rem;
+  padding: 1.25rem;
+  margin: 1rem 0;
+  width: min(100%, 330px);
+  box-sizing: border-box;
+  text-align: center;
+}
+.machine-qr-label-heading { margin: 0; font-size: .7rem; letter-spacing: .12em; font-weight: 800; }
+.machine-qr-label-name { font-weight: 700; margin: .4rem 0 .2rem; }
+.machine-qr-label-uid { font-weight: 600; margin: .2rem 0 .75rem; }
+.machine-qr-label svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.machine-qr-label-url { font-size: .68rem; overflow-wrap: anywhere; margin: .75rem 0 0; }
+.machine-qr-warning { color: #fde68a; border-left: 3px solid #eab308; padding-left: .75rem; }
+.machine-qr-info { opacity: .85; }
+.machine-qr-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.machine-qr-feedback { color: #86efac; }
+@media print {
+  body, html { background: #fff !important; margin: 0 !important; }
+  body * { visibility: hidden !important; }
+  .machine-qr-label, .machine-qr-label * { visibility: visible !important; }
+  .machine-qr-label {
+    position: absolute !important;
+    left: 8mm !important;
+    top: 8mm !important;
+    width: 85mm !important;
+    border: 1px solid #111 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    color: #111 !important;
+    background: white !important;
+    print-color-adjust: exact;
+  }
+}
