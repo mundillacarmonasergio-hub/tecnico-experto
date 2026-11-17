@@ -1,3 +1,4 @@
+
 # Roadmap
 
 | Paso | Qué se desarrolla | Estado |
@@ -6,8 +7,8 @@
 | 2 | Spring Boot: proyecto base, conexión a la BD, config segura | Hecho |
 | 3 | Usuarios, login con JWT y roles, refresh tokens y límite de intentos | Hecho |
 | 4 | Máquinas: ficha por `uid` del QR | Hecho |
-| 5 | React + TypeScript: base, login y navegación | Pendiente |
-| 6 | Página de la máquina y escáner QR | Pendiente |
+| 5 | React + TypeScript: base, login, navegación, autenticación persistente y protección CSRF | Hecho |
+| 6 | Página de la máquina, generación de QR (SVG e impresión) y acceso por escaneo desde móvil | Hecho |
 | 7 | Incidencias y chat en Spring, con IA simulada | Pendiente |
 | 8 | Servicio de IA (FastAPI): ingesta de manuales y RAG | Pendiente |
 | 9 | Ollama y avisos de seguridad fijos | Pendiente |
