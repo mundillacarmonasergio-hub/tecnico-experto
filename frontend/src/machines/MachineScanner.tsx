@@ -80,17 +80,12 @@ export function MachineScanner() {
       stopCamera()
       setDetectedUid(uid)
       setError('')
-      // El QR se valida inmediatamente. Una confirmación breve facilita
-      // percibir la transición, sin simular que la máquina ya se ha consultado.
-      const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 750
-      if (delay === 0) {
-        navigate(`/machines/${encodeURIComponent(uid)}`)
-      } else {
-        navigationTimerRef.current = window.setTimeout(() => {
-          navigationTimerRef.current = null
-          if (!unmountedRef.current) navigate(`/machines/${encodeURIComponent(uid)}`)
-        }, delay)
-      }
+      // El QR se valida inmediatamente. Mostramos la confirmación dos segundos
+      // antes de abrir la ficha, sin indicar que la máquina ya se haya consultado.
+      navigationTimerRef.current = window.setTimeout(() => {
+        navigationTimerRef.current = null
+        if (!unmountedRef.current) navigate(`/machines/${encodeURIComponent(uid)}`)
+      }, 2000)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Código QR no válido.')
     }
