@@ -106,7 +106,7 @@ function Dashboard({
 }) {
   const [status, setStatus] = useState('Verificando usuario...')
   const [isAdmin, setIsAdmin] = useState(false)
-  const [machineUid, setMachineUid] = useState('PRENSA-03')
+  const [machineUid, setMachineUid] = useState('')
   const [machineError, setMachineError] = useState('')
   const navigate = useNavigate()
 
@@ -159,7 +159,6 @@ function Dashboard({
       <section className="machine-access" aria-label="Acceso a máquinas">
         <h2>Consultar una máquina</h2>
         <p><Link to="/scan">Escanear QR con la cámara o desde una imagen</Link></p>
-        <p>Prueba con <Link to="/machines/PRENSA-03">PRENSA-03</Link>, la máquina de demostración.</p>
         <form onSubmit={(event) => {
           event.preventDefault()
           const uid = machineUid.trim().toUpperCase()
@@ -175,7 +174,7 @@ function Dashboard({
             id="machine-uid"
             value={machineUid}
             onChange={(event) => setMachineUid(event.target.value)}
-            placeholder="Ej.: PRENSA-03"
+            placeholder="Introduce el código de máquina"
             required
           />
           <button type="submit">Abrir ficha</button>
