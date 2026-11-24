@@ -43,16 +43,22 @@ export function MachineScanner() {
   const generationRef = useRef(0)
   const completedRef = useRef(false)
   const unmountedRef = useRef(false)
+  const navigationTimerRef = useRef<number | null>(null)
 
   const [camera, setCamera] = useState<CameraState>('idle')
   const [busyFile, setBusyFile] = useState(false)
   const [error, setError] = useState('')
+  const [detectedUid, setDetectedUid] = useState<string | null>(null)
 
   useEffect(() => {
     unmountedRef.current = false
     return () => {
       unmountedRef.current = true
       generationRef.current += 1
+      if (navigationTimerRef.current !== null) {
+        window.clearTimeout(navigationTimerRef.current)
+        navigationTimerRef.current = null
+      }
       scannerRef.current?.destroy()
       scannerRef.current = null
     }
@@ -72,7 +78,19 @@ export function MachineScanner() {
       const uid = machineUidFromQr(value, window.location.origin)
       completedRef.current = true
       stopCamera()
-      navigate(`/machines/${encodeURIComponent(uid)}`)
+      setDetectedUid(uid)
+      setError('')
+      // El QR se valida inmediatamente. Una confirmación breve facilita
+      // percibir la transición, sin simular que la máquina ya se ha consultado.
+      const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 750
+      if (delay === 0) {
+        navigate(`/machines/${encodeURIComponent(uid)}`)
+      } else {
+        navigationTimerRef.current = window.setTimeout(() => {
+          navigationTimerRef.current = null
+          if (!unmountedRef.current) navigate(`/machines/${encodeURIComponent(uid)}`)
+        }, delay)
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Código QR no válido.')
     }
@@ -169,40 +187,51 @@ export function MachineScanner() {
           ficha de la máquina con tu sesión actual.
         </p>
 
-        <div className={camera === 'idle' ? 'scanner-preview scanner-preview-idle' : 'scanner-preview'}>
-          <video ref={videoRef} muted playsInline aria-label="Vista de la cámara para leer códigos QR" />
-          {camera === 'idle' && <p>Cámara apagada</p>}
-          {camera === 'starting' && <p role="status">Solicitando acceso a la cámara...</p>}
-        </div>
-        <div className="scanner-actions">
-          {camera === 'idle' ? (
-            <button type="button" onClick={() => void startCamera()} disabled={busyFile}>
-              Activar cámara
-            </button>
-          ) : (
-            <button type="button" onClick={stopCamera}>
-              Detener cámara
-            </button>
-          )}
-          <label className="scanner-file-label" htmlFor="qr-image">
-            {busyFile ? 'Leyendo imagen...' : 'Leer QR desde una imagen'}
-          </label>
-          <input
-            id="qr-image"
-            type="file"
-            accept="image/*"
-            onChange={(event) => void scanFile(event)}
-            disabled={busyFile}
-            className="scanner-file-input"
-          />
-        </div>
+        {detectedUid ? (
+          <div className="scanner-success" role="status" aria-live="polite">
+            <span className="scanner-success-icon" aria-hidden="true">✓</span>
+            <h2>QR reconocido</h2>
+            <p>Abriendo ficha de la máquina <strong>{detectedUid}</strong>…</p>
+            <span className="scanner-success-progress" aria-hidden="true" />
+          </div>
+        ) : (
+          <>
+            <div className={camera === 'idle' ? 'scanner-preview scanner-preview-idle' : 'scanner-preview'}>
+              <video ref={videoRef} muted playsInline aria-label="Vista de la cámara para leer códigos QR" />
+              {camera === 'idle' && <p>Cámara apagada</p>}
+              {camera === 'starting' && <p role="status">Solicitando acceso a la cámara...</p>}
+            </div>
+            <div className="scanner-actions">
+              {camera === 'idle' ? (
+                <button type="button" onClick={() => void startCamera()} disabled={busyFile}>
+                  Activar cámara
+                </button>
+              ) : (
+                <button type="button" onClick={stopCamera}>
+                  Detener cámara
+                </button>
+              )}
+              <label className="scanner-file-label" htmlFor="qr-image">
+                {busyFile ? 'Analizando imagen…' : 'Leer QR desde una imagen'}
+              </label>
+              <input
+                id="qr-image"
+                type="file"
+                accept="image/*"
+                onChange={(event) => void scanFile(event)}
+                disabled={busyFile}
+                className="scanner-file-input"
+              />
+            </div>
 
-        {error && <p role="alert" className="scanner-error">{error}</p>}
-        <p className="scanner-help">
-          La cámara del móvil necesita una conexión HTTPS. Si no puedes utilizarla,
-          selecciona una foto del QR o vuelve al panel e introduce el código a mano.
-          La imagen se analiza localmente en el navegador.
-        </p>
+            {error && <p role="alert" className="scanner-error">{error}</p>}
+            <p className="scanner-help">
+              La cámara del móvil necesita una conexión HTTPS. Si no puedes utilizarla,
+              selecciona una foto del QR o vuelve al panel e introduce el código a mano.
+              La imagen se analiza localmente en el navegador.
+            </p>
+          </>
+        )}
       </section>
     </main>
   )
