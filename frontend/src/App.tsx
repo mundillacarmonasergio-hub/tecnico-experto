@@ -20,6 +20,7 @@ import { MachinePage } from './machines/MachinePage'
 import { MachineScanner } from './machines/MachineScanner'
 import { AdminQrPage } from './machines/AdminQrPage'
 import { validMachineUid } from './machines/api'
+import { MachineOpening, MACHINE_OPENING_DURATION_MS } from './machines/MachineOpening'
 import './App.css'
 
 function Login({
@@ -108,7 +109,13 @@ function Dashboard({
   const [isAdmin, setIsAdmin] = useState(false)
   const [machineUid, setMachineUid] = useState('')
   const [machineError, setMachineError] = useState('')
+  const [openingUid, setOpeningUid] = useState<string | null>(null)
+  const openingTimer = useRef<number | null>(null)
   const navigate = useNavigate()
+
+  useEffect(() => () => {
+    if (openingTimer.current !== null) window.clearTimeout(openingTimer.current)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -165,6 +172,9 @@ function Dashboard({
         </p>
       </header>
 
+      {openingUid ? (
+        <MachineOpening uid={openingUid} method="manual" />
+      ) : (
       <section className="machine-access" aria-label="Acceso a máquinas">
         <h2>Consultar una máquina</h2>
         <p><Link to="/scan">Escanear QR con la cámara o desde una imagen</Link></p>
@@ -175,8 +185,13 @@ function Dashboard({
             setMachineError('Introduce un identificador válido (letras, números, guiones o guion bajo).')
             return
           }
+          if (openingTimer.current !== null) return
           setMachineError('')
-          navigate(`/machines/${encodeURIComponent(uid)}`)
+          setOpeningUid(uid)
+          openingTimer.current = window.setTimeout(() => {
+            openingTimer.current = null
+            navigate(`/machines/${encodeURIComponent(uid)}`)
+          }, MACHINE_OPENING_DURATION_MS)
         }}>
           <label htmlFor="machine-uid">Código de máquina</label>
           <input
@@ -205,6 +220,8 @@ function Dashboard({
             Generar o imprimir etiqueta QR
           </Link>
         </section>
+      )}
+
       )}
 
       {logoutError && <p role="alert" className="error">{logoutError}</p>}
