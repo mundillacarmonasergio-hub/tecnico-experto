@@ -16,9 +16,12 @@ from uuid import uuid4
 import psycopg
 from psycopg import sql
 
-from etl import sync
-
 ROOT = Path(__file__).resolve().parents[1]
+# Permite ejecutar directamente: python scripts/verify_pipeline_e2e.py
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from etl import sync
 
 
 def require(condition: bool, message: str) -> None:
