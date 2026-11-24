@@ -66,3 +66,8 @@ app:
     username: ${BOOTSTRAP_ADMIN_USERNAME:}
     password: ${BOOTSTRAP_ADMIN_PASSWORD:}
     display-name: Administrador
+
+  ai:
+    # Solo llamadas backend -> FastAPI. No publicar este token en React ni en Git.
+    base-url: ${AI_SERVICE_BASE_URL:http://127.0.0.1:8000}
+    internal-token: ${AI_INTERNAL_TOKEN:}
