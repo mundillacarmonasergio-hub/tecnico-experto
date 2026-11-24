@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { getMachine, MachineApiError, type Machine } from './api'
-import { MachineQr } from './MachineQr'
 import { IncidentPanel } from '../incidents/IncidentPanel'
 import './MachinePage.css'
 
@@ -100,7 +99,6 @@ export function MachinePage({ accessToken, onRefresh, onLogout, loggingOut, logo
             <div><dt>Último mantenimiento</dt><dd>{display(visibleView.machine.lastMaintenance)}</dd></div>
           </dl>
 
-          <MachineQr uid={visibleView.machine.uid} name={visibleView.machine.name} />
           <IncidentPanel key={visibleView.machine.uid} uid={visibleView.machine.uid}
             accessToken={accessToken} onRefresh={onRefresh} active={visibleView.machine.active} />
         </article>
