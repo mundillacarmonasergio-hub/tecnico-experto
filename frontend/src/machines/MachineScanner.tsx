@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import QrScanner from 'qr-scanner'
 import { machineUidFromQr } from './scan'
+import { MachineOpening, MACHINE_OPENING_DURATION_MS } from './MachineOpening'
 import './MachineScanner.css'
 
 type CameraState = 'idle' | 'starting' | 'active'
@@ -85,7 +86,7 @@ export function MachineScanner() {
       navigationTimerRef.current = window.setTimeout(() => {
         navigationTimerRef.current = null
         if (!unmountedRef.current) navigate(`/machines/${encodeURIComponent(uid)}`)
-      }, 2000)
+      }, MACHINE_OPENING_DURATION_MS)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Código QR no válido.')
     }
@@ -183,12 +184,7 @@ export function MachineScanner() {
         </p>
 
         {detectedUid ? (
-          <div className="scanner-success" role="status" aria-live="polite">
-            <span className="scanner-success-icon" aria-hidden="true">✓</span>
-            <h2>QR reconocido</h2>
-            <p>Abriendo ficha de la máquina <strong>{detectedUid}</strong>…</p>
-            <span className="scanner-success-progress" aria-hidden="true" />
-          </div>
+          <MachineOpening uid={detectedUid} method="qr" />
         ) : (
           <>
             <div className={camera === 'idle' ? 'scanner-preview scanner-preview-idle' : 'scanner-preview'}>
