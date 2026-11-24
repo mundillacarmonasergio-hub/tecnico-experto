@@ -1,0 +1,47 @@
+version: 2
+
+models:
+  - name: dim_machine
+    columns:
+      - name: machine_id
+        data_tests: [not_null, unique]
+      - name: machine_uid
+        data_tests: [not_null, unique]
+  - name: dim_cause
+    columns:
+      - name: cause_id
+        data_tests: [not_null, unique]
+  - name: fct_incident
+    columns:
+      - name: incident_id
+        data_tests: [not_null, unique]
+      - name: machine_id
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_machine')
+              field: machine_id
+      - name: cause_id
+        data_tests:
+          - relationships:
+              to: ref('dim_cause')
+              field: cause_id
+      - name: status
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: ['ABIERTA', 'EN_CURSO', 'CERRADA']
+  - name: mart_machine_metrics
+    columns:
+      - name: machine_id
+        data_tests: [not_null, unique]
+      - name: total_incidents
+        data_tests: [not_null]
+      - name: closed_incidents
+        data_tests: [not_null]
+      - name: open_incidents
+        data_tests: [not_null]
+  - name: mart_cause_metrics
+    columns:
+      - name: cause_id
+        data_tests: [not_null, unique]
