@@ -17,6 +17,7 @@ import {
 } from 'react-router'
 import { login, logoutSession, refreshSession, type Session } from './auth/api'
 import { MachinePage } from './machines/MachinePage'
+import { MachineScanner } from './machines/MachineScanner'
 import { validMachineUid } from './machines/api'
 import './App.css'
 
@@ -158,6 +159,7 @@ function Dashboard({
 
       <section className="machine-access" aria-label="Acceso a máquinas">
         <h2>Consultar una máquina</h2>
+        <p><Link to="/scan">Escanear QR con la cámara o desde una imagen</Link></p>
         <p>Prueba con <Link to="/machines/PRENSA-03">PRENSA-03</Link>, la máquina de demostración.</p>
         <form onSubmit={(event) => {
           event.preventDefault()
@@ -346,6 +348,14 @@ export default function App() {
             ) : (
               <Navigate to="/login" replace />
             )}
+          />
+          <Route
+            path="/scan"
+            element={
+              <RequireSession session={session}>
+                <MachineScanner />
+              </RequireSession>
+            }
           />
           <Route
             path="/machines/:uid"
