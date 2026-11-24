@@ -44,3 +44,15 @@
 .machine-access form { display: flex; align-items: stretch; gap: .5rem; flex-wrap: wrap; }
 .machine-access input { min-width: 12rem; flex: 1; }
 .machine-access .machine-input-error { color: #fca5a5; }
+
+/* Entrada discreta de la ficha tras la lectura del QR o la navegación normal. */
+.machine-card {
+  animation: machine-card-enter 280ms ease-out both;
+}
+@keyframes machine-card-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .machine-card { animation: none; }
+}
