@@ -1,6 +1,6 @@
 # Pipeline analítico: Técnico Experto
 
-**Estado: código implementado en rama, pendiente de ejecutar y validar de extremo a extremo en tu entorno.**
+**Estado: implementado y validado localmente el 24/11/2026.** El pipeline se ejecuta manualmente: todavía no hay planificador, CDC, extracción incremental ni dashboard.
 
 Origen: `public.machines`, `public.causes`, `public.incidents`, `public.incident_resolutions`.
 Destino: otro PostgreSQL (contenedor `warehouse`, puerto local 5434).
@@ -29,5 +29,21 @@ El script ejecuta tests Python, carga el snapshot y ejecuta `dbt build` con prue
 
 **Importante:** `lifecycle_minutes` mide el tiempo administrativo abierto-cerrado, NO el tiempo real de parada de la máquina.
 
-## Pendiente para cerrar el PR
-Repetir la ejecución, comprobar idempotencia y reconciliación de recuentos, verificar cambios/eliminaciones en base de prueba y el rollback transaccional. No fusionar en `main` antes de la validación.
+## Validaciones documentadas (24/11/2026)
+
+- Pruebas unitarias: 8/8 correctas.
+- dbt build: 44 operaciones correctas, sin errores.
+- Recargas repetidas: mismos recuentos, sin duplicados.
+- E2E con bases temporales: inserción, actualización, eliminación y recálculo de marts.
+- Ante un error de escritura provocado deliberadamente, la carga de Raw se revierte.
+- Las dos bases temporales de prueba se eliminan al terminar.
+
+Para repetir la prueba E2E: desde `analytics/`, activa el entorno virtual, carga las variables de `../.env` y ejecuta `python scripts/verify_pipeline_e2e.py`.
+
+## Límites conocidos
+
+- Este pipeline es **manual**: `bash scripts/run_pipeline.sh`. No contiene orquestador.
+- La extracción es **snapshot completo**, no incremental ni CDC.
+- `lifecycle_minutes` representa apertura a cierre administrativo, no parada física.
+- La transacción de carga Raw se confirma antes del `dbt build`: si dbt falla, los marts podrían quedar desactualizados. Se debe monitorizar el código de salida y no consumir la ejecución fallida como actualizada.
+- No incluye dashboard ni conexión a herramientas BI.
