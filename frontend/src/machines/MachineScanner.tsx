@@ -6,28 +6,44 @@ import './MachineScanner.css'
 
 type CameraState = 'idle' | 'starting' | 'active'
 
-function cameraError(error: unknown): string {
-  if (error instanceof Error) {
-    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
-      return 'No se ha autorizado la cámara. Revisa los permisos del navegador.'
-    }
-    if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') {
-      return 'No se ha encontrado ninguna cámara en este dispositivo.'
-    }
-    if (error.name === 'NotReadableError' || error.name === 'TrackStartError') {
-      return 'No se puede acceder a la cámara. Puede estar siendo utilizada por otra aplicación.'
-    }
+function cameraError(reason: unknown): string {
+  const name = reason instanceof Error ? reason.name : ''
+  const message = reason instanceof Error
+    ? reason.message
+    : typeof reason === 'string' ? reason : ''
+
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+    return 'El navegador ha bloqueado la cámara. Revisa los permisos de este sitio.'
   }
-  return 'No se ha podido iniciar la cámara. Comprueba los permisos y que uses HTTPS.'
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || /Camera not found/i.test(message)) {
+    return 'No se ha encontrado una cámara disponible.'
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return 'La cámara está ocupada o no puede iniciarse. Cierra otras aplicaciones que la estén usando.'
+  }
+  if (name === 'AbortError') {
+    return 'El inicio del vídeo se ha interrumpido. Espera un momento y vuelve a intentarlo.'
+  }
+  if (name === 'OverconstrainedError') {
+    return 'La cámara no cumple los requisitos solicitados.'
+  }
+  const detail = [name, message].filter(Boolean).join(': ').slice(0, 180)
+  return detail
+    ? `No se ha podido iniciar la cámara (${detail}).`
+    : 'No se ha podido iniciar la cámara. Comprueba los permisos y vuelve a intentarlo.'
 }
 
-/** El reconocimiento ocurre dentro del navegador: no enviamos imágenes al servidor. */
+/** Los fotogramas y las imágenes QR se procesan en el propio navegador. */
 export function MachineScanner() {
   const navigate = useNavigate()
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const scannerRef = useRef<QrScanner | null>(null)
+  const startingRef = useRef<Promise<void> | null>(null)
+  // Invalida operaciones asíncronas anteriores si se pulsa Detener o se abandona la pantalla.
+  const generationRef = useRef(0)
   const completedRef = useRef(false)
   const unmountedRef = useRef(false)
+
   const [camera, setCamera] = useState<CameraState>('idle')
   const [busyFile, setBusyFile] = useState(false)
   const [error, setError] = useState('')
@@ -36,15 +52,17 @@ export function MachineScanner() {
     unmountedRef.current = false
     return () => {
       unmountedRef.current = true
+      generationRef.current += 1
       scannerRef.current?.destroy()
       scannerRef.current = null
     }
   }, [])
 
   function stopCamera() {
-    const scanner = scannerRef.current
-    scannerRef.current = null
-    scanner?.destroy()
+    generationRef.current += 1
+    // No destruir al pulsar Detener: destroy() libera el vídeo de forma
+    // asíncrona y puede interferir con el siguiente arranque.
+    scannerRef.current?.stop()
     setCamera('idle')
   }
 
@@ -56,13 +74,12 @@ export function MachineScanner() {
       stopCamera()
       navigate(`/machines/${encodeURIComponent(uid)}`)
     } catch (reason) {
-      // No navegamos a enlaces externos ni enviamos su contenido a la API.
       setError(reason instanceof Error ? reason.message : 'Código QR no válido.')
     }
   }
 
   async function startCamera() {
-    if (camera !== 'idle' || scannerRef.current || completedRef.current) return
+    if (camera !== 'idle' || busyFile || completedRef.current) return
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       setError('La cámara requiere HTTPS (o localhost en el propio ordenador) y un navegador compatible.')
       return
@@ -70,27 +87,46 @@ export function MachineScanner() {
     const video = videoRef.current
     if (!video) return
 
+    const generation = ++generationRef.current
     setError('')
     setCamera('starting')
-    const scanner = new QrScanner(video, (result) => handleDecoded(result.data), {
-      preferredCamera: 'environment',
-      maxScansPerSecond: 6,
-      highlightScanRegion: true,
-      returnDetailedScanResult: true,
-    })
-    scannerRef.current = scanner
 
     try {
-      await scanner.start()
-      if (unmountedRef.current || scannerRef.current !== scanner) {
-        scanner.destroy()
-        return
+      // Si se detuvo mientras abría la cámara, esperamos a que termine
+      // la solicitud anterior antes de lanzar una nueva.
+      if (startingRef.current) {
+        try {
+          await startingRef.current
+        } catch {
+          // La solicitud anterior fue cancelada/falló: podemos reintentar.
+        }
       }
+      if (unmountedRef.current || generationRef.current !== generation) return
+
+      let scanner = scannerRef.current
+      if (!scanner) {
+        scanner = new QrScanner(video, (result) => handleDecoded(result.data), {
+          preferredCamera: 'environment',
+          maxScansPerSecond: 6,
+          highlightScanRegion: true,
+          returnDetailedScanResult: true,
+        })
+        scannerRef.current = scanner
+      }
+
+      const opening = scanner.start()
+      startingRef.current = opening
+      try {
+        await opening
+      } finally {
+        if (startingRef.current === opening) startingRef.current = null
+      }
+
+      if (unmountedRef.current || generationRef.current !== generation || completedRef.current) return
       setCamera('active')
     } catch (reason) {
-      if (!unmountedRef.current && scannerRef.current === scanner) {
-        scannerRef.current = null
-        scanner.destroy()
+      if (!unmountedRef.current && generationRef.current === generation) {
+        scannerRef.current?.stop()
         setCamera('idle')
         setError(cameraError(reason))
       }
