@@ -110,7 +110,7 @@
   height: 100%;
   transform-origin: left;
   background: #6ee7b7;
-  animation: scanner-confirm-progress 750ms linear both;
+  animation: scanner-confirm-progress 2000ms linear both;
 }
 @keyframes scanner-confirm-enter {
   from { opacity: 0; transform: translateY(8px); }
