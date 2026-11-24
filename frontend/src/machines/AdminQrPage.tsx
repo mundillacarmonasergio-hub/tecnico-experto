@@ -11,9 +11,9 @@ type Props = {
 
 type View =
   | { kind: 'loading' }
-  | { kind: 'forbidden' }
-  | { kind: 'error'; message: string }
-  | { kind: 'ready'; machine: Machine }
+  | { kind: 'forbidden'; uid: string }
+  | { kind: 'error'; uid: string; message: string }
+  | { kind: 'ready'; uid: string; machine: Machine }
 
 /**
  * La generación de etiquetas es una herramienta de administración, no de operarios.
@@ -28,11 +28,10 @@ export function AdminQrPage({ accessToken, onRefresh }: Props) {
   useEffect(() => {
     const controller = new AbortController()
     let alive = true
-    setView({ kind: 'loading' })
 
     async function load() {
       if (!uid || !validMachineUid(uid)) {
-        if (alive) setView({ kind: 'error', message: 'El identificador de máquina no es válido.' })
+        if (alive) setView({ kind: 'error', uid: uid ?? '', message: 'El identificador de máquina no es válido.' })
         return
       }
 
@@ -62,12 +61,12 @@ export function AdminQrPage({ accessToken, onRefresh }: Props) {
           !profile || typeof profile !== 'object' || !('role' in profile) ||
           profile.role !== 'ADMIN'
         ) {
-          if (alive) setView({ kind: 'forbidden' })
+          if (alive) setView({ kind: 'forbidden', uid })
           return
         }
 
         const machine = await getMachine(uid, token, onRefresh, controller.signal)
-        if (alive) setView({ kind: 'ready', machine })
+        if (alive) setView({ kind: 'ready', uid, machine })
       } catch (reason) {
         if (!alive || controller.signal.aborted) return
         const message = reason instanceof MachineApiError || reason instanceof Error
@@ -83,6 +82,10 @@ export function AdminQrPage({ accessToken, onRefresh }: Props) {
     }
   }, [uid, accessToken, onRefresh])
 
+  const visibleView = view.kind !== 'loading' && view.uid !== uid
+    ? { kind: 'loading' as const }
+    : view
+
   return (
     <main className="admin-qr-page">
       <nav className="admin-qr-nav">
@@ -90,15 +93,15 @@ export function AdminQrPage({ accessToken, onRefresh }: Props) {
       </nav>
       <section className="admin-qr-card">
         <h1>Etiquetas QR de máquinas</h1>
-        {view.kind === 'loading' && <p role="status">Comprobando permisos y cargando etiqueta...</p>}
-        {view.kind === 'forbidden' && (
+        {visibleView.kind === 'loading' && <p role="status">Comprobando permisos y cargando etiqueta...</p>}
+        {visibleView.kind === 'forbidden' && (
           <p role="alert">Esta pantalla está reservada a administradores.</p>
         )}
-        {view.kind === 'error' && <p role="alert">{view.message}</p>}
-        {view.kind === 'ready' && (
+        {visibleView.kind === 'error' && <p role="alert">{visibleView.message}</p>}
+        {visibleView.kind === 'ready' && (
           <>
-            <p>Genera la etiqueta de <strong>{view.machine.name}</strong> para pegarla físicamente en la máquina.</p>
-            <MachineQr uid={view.machine.uid} name={view.machine.name} />
+            <p>Genera la etiqueta de <strong>{visibleView.machine.name}</strong> para pegarla físicamente en la máquina.</p>
+            <MachineQr uid={visibleView.machine.uid} name={visibleView.machine.name} />
           </>
         )}
       </section>
