@@ -25,7 +25,8 @@
 }
 .scanner-preview video { display: block; width: 100%; height: auto; min-height: 240px; object-fit: cover; }
 .scanner-preview-idle { display: grid; place-items: center; }
-.scanner-preview-idle video { display: none; }
+/* Conservar el elemento de vídeo visible para el navegador al reiniciar la cámara. */
+.scanner-preview-idle video { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
 .scanner-preview > p { margin: 0; padding: 1rem; text-align: center; color: #cbd5e1; }
 .scanner-actions {
   display: flex;
