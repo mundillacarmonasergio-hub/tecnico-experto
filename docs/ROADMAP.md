@@ -9,7 +9,7 @@
 | 4 | Máquinas: ficha por `uid` del QR | Hecho |
 | 5 | React + TypeScript: base, login, navegación, autenticación persistente y protección CSRF | Hecho |
 | 6 | Página de la máquina, generación de QR (SVG e impresión) y acceso por escaneo desde móvil | Hecho |
-| 7 | Incidencias y chat en Spring, con IA simulada | Pendiente |
+| 7 | Incidencias y chat en Spring Boot, persistencia en PostgreSQL, interfaz React y asistencia simulada para desarrollo | Hecho |
 | 8 | Servicio de IA (FastAPI): ingesta de manuales y RAG | Pendiente |
 | 9 | Ollama y avisos de seguridad fijos | Pendiente |
 | 10 | Confirmación de causa, respuesta en dos tiempos, streaming | Pendiente |

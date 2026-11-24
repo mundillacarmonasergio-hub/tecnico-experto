@@ -1,0 +1,45 @@
+package com.tecnicoexperto.incident;
+
+import java.time.Instant;
+import java.util.UUID;
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = "incidents")
+public class Incident {
+    @Id @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+    @Column(name = "machine_id", nullable = false)
+    private UUID machineId;
+    @Column(name = "reported_by", nullable = false)
+    private UUID reportedBy;
+    @Column(name = "symptom_text", nullable = false, columnDefinition = "text")
+    private String symptomText;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, columnDefinition = "text")
+    private IncidentStatus status = IncidentStatus.ABIERTA;
+    @Column(name = "opened_at", nullable = false, columnDefinition = "timestamptz")
+    private Instant openedAt = Instant.now();
+    @Column(name = "closed_at", columnDefinition = "timestamptz")
+    private Instant closedAt;
+
+    protected Incident() { }
+    static Incident create(UUID machineId, UUID reportedBy, String symptomText) {
+        Incident i = new Incident();
+        i.machineId = machineId;
+        i.reportedBy = reportedBy;
+        i.symptomText = symptomText;
+        return i;
+    }
+    void changeStatus(IncidentStatus next) {
+        status = next;
+        closedAt = next == IncidentStatus.CERRADA ? Instant.now() : null;
+    }
+    public UUID getId() { return id; }
+    public UUID getMachineId() { return machineId; }
+    public UUID getReportedBy() { return reportedBy; }
+    public String getSymptomText() { return symptomText; }
+    public IncidentStatus getStatus() { return status; }
+    public Instant getOpenedAt() { return openedAt; }
+    public Instant getClosedAt() { return closedAt; }
+}
