@@ -175,6 +175,7 @@ function Dashboard({
       {openingUid ? (
         <MachineOpening uid={openingUid} method="manual" />
       ) : (
+        <>
       <section className="machine-access" aria-label="Acceso a máquinas">
         <h2>Consultar una máquina</h2>
         <p><Link to="/scan">Escanear QR con la cámara o desde una imagen</Link></p>
@@ -221,7 +222,7 @@ function Dashboard({
           </Link>
         </section>
       )}
-
+        </>
       )}
 
       {logoutError && <p role="alert" className="error">{logoutError}</p>}
