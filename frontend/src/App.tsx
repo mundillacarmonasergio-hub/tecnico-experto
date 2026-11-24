@@ -18,6 +18,7 @@ import {
 import { login, logoutSession, refreshSession, type Session } from './auth/api'
 import { MachinePage } from './machines/MachinePage'
 import { MachineScanner } from './machines/MachineScanner'
+import { AdminQrPage } from './machines/AdminQrPage'
 import { validMachineUid } from './machines/api'
 import './App.css'
 
@@ -44,7 +45,7 @@ function Login({
       const next = await login(username, password)
       onAuthenticated(next)
       const from = (location.state as { from?: unknown } | null)?.from
-      const destination = typeof from === 'string' && /^\/machines\/[A-Za-z0-9_-]{1,64}$/.test(from)
+      const destination = typeof from === 'string' && (/^\/machines\/[A-Za-z0-9_-]{1,64}$/.test(from) || /^\/admin\/machines\/[A-Za-z0-9_-]{1,64}\/qr$/.test(from) || from === '/scan')
         ? from
         : '/'
       navigate(destination, { replace: true })
@@ -104,6 +105,7 @@ function Dashboard({
   logoutError: string
 }) {
   const [status, setStatus] = useState('Verificando usuario...')
+  const [isAdmin, setIsAdmin] = useState(false)
   const [refreshResult, setRefreshResult] = useState('')
   const [machineUid, setMachineUid] = useState('PRENSA-03')
   const [machineError, setMachineError] = useState('')
@@ -128,9 +130,15 @@ function Dashboard({
           })
         }
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
-        if (active) setStatus('Identidad verificada correctamente.')
+        const profile: unknown = await response.json()
+        const isUserAdmin = !!profile && typeof profile === 'object' && 'role' in profile && profile.role === 'ADMIN'
+        if (active) {
+          setStatus('Identidad verificada correctamente.')
+          setIsAdmin(isUserAdmin)
+        }
       } catch {
         if (active && !controller.signal.aborted) {
+          setIsAdmin(false)
           setStatus('No se ha podido verificar la identidad.')
         }
       }
@@ -183,6 +191,22 @@ function Dashboard({
         </form>
         {machineError && <p role="alert" className="machine-input-error">{machineError}</p>}
       </section>
+
+      {isAdmin && (
+        <section className="machine-access" aria-label="Gestión de etiquetas QR">
+          <h2>Administración · Etiquetas QR</h2>
+          <p>Prepara la etiqueta física de una máquina para imprimirla y pegarla en el equipo.</p>
+          <Link to={`/admin/machines/${encodeURIComponent(machineUid.trim().toUpperCase())}/qr`}
+            onClick={(event) => {
+              if (!validMachineUid(machineUid.trim().toUpperCase())) {
+                event.preventDefault()
+                setMachineError('Introduce primero un código de máquina válido.')
+              }
+            }}>
+            Generar o imprimir etiqueta QR
+          </Link>
+        </section>
+      )}
 
       {import.meta.env.DEV && (
         <>
@@ -354,6 +378,14 @@ export default function App() {
             element={
               <RequireSession session={session}>
                 <MachineScanner />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/admin/machines/:uid/qr"
+            element={
+              <RequireSession session={session}>
+                <AdminQrPage accessToken={session?.accessToken ?? ''} onRefresh={renewAccess} />
               </RequireSession>
             }
           />
