@@ -35,3 +35,19 @@ No publicamos automáticamente el servidor de desarrollo ni abrimos puertos haci
 - Confirmar `npm run test:qr`, `npm run build` y `npm run lint`.
 - Confirmar cámara y/o lectura desde imagen en navegador.
 - Añadir y subir `frontend/package-lock.json` actualizado tras `npm install`, evitando incluir archivos `.env`, `dist/` o secretos.
+
+## Separación de funciones: operario y administrador
+
+- La ficha `/machines/:uid` se centra en datos técnicos, incidencias y asistencia: **no muestra el QR**.
+- El panel solo enseña «Administración · Etiquetas QR» a perfiles con `role: ADMIN`, obtenido desde `GET /api/users/me`.
+- La nueva ruta `/admin/machines/:uid/qr` comprueba de nuevo `GET /api/users/me` y únicamente entonces carga la ficha y ofrece impresión, descarga y copia de la etiqueta.
+- La comprobación del rol en una ruta React es un **control de interfaz**, no una nueva regla de autorización del servidor. No se han añadido endpoints ni operaciones privilegiadas; los endpoints existentes mantienen sus reglas de acceso. Cualquier función futura de gestión/impresión en servidor debe estar protegida con autorización ADMIN en Spring Boot.
+- El QR sigue apuntando a la misma ficha protegida por sesión; no contiene tokens ni credenciales.
+- El aviso de `localhost` queda únicamente en la pantalla de etiquetas, donde sirve para evitar imprimir enlaces no accesibles desde el móvil.
+
+### Comprobación adicional
+
+1. Como ADMIN, verifica que el panel muestre la opción de etiquetas QR y que `/admin/machines/PRENSA-03/qr` genere la etiqueta.
+2. Como OPERARIO o TECNICO, verifica que la opción no aparezca y que intentar abrir directamente `/admin/machines/PRENSA-03/qr` muestre «Esta pantalla está reservada a administradores».
+3. Como cualquier usuario autenticado, entra en `/machines/PRENSA-03`: **no debe aparecer** la etiqueta QR.
+4. Prueba que el lector `/scan` sigue funcionando.
