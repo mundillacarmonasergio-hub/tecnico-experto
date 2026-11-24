@@ -1,0 +1,12 @@
+tecnico_analytics:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('DW_HOST', '127.0.0.1') }}"
+      port: "{{ env_var('DW_PORT', '5434') | int }}"
+      user: "{{ env_var('DW_DB_USER') }}"
+      password: "{{ env_var('DW_DB_PASSWORD') }}"
+      dbname: "{{ env_var('DW_DB_NAME') }}"
+      schema: public
+      threads: 2

@@ -1,0 +1,24 @@
+# Compose adicional para ejecutar un warehouse separado del PostgreSQL operacional.
+services:
+  warehouse:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DW_DB_NAME:?falta DW_DB_NAME}
+      POSTGRES_USER: ${DW_DB_USER:?falta DW_DB_USER}
+      POSTGRES_PASSWORD: ${DW_DB_PASSWORD:?falta DW_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${DW_PORT:-5434}:5432"
+    volumes:
+      - warehouse_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    security_opt:
+      - no-new-privileges:true
+    networks: [internal]
+
+volumes:
+  warehouse_data:

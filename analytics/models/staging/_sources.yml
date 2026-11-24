@@ -1,0 +1,41 @@
+version: 2
+
+sources:
+  - name: operational_snapshot
+    schema: raw
+    tables:
+      - name: machines
+        columns:
+          - name: id
+            data_tests: [not_null, unique]
+          - name: uid
+            data_tests: [not_null, unique]
+      - name: causes
+        columns:
+          - name: id
+            data_tests: [not_null, unique]
+      - name: incidents
+        columns:
+          - name: id
+            data_tests: [not_null, unique]
+          - name: machine_id
+            data_tests:
+              - not_null
+              - relationships:
+                  to: source('operational_snapshot', 'machines')
+                  field: id
+      - name: incident_resolutions
+        columns:
+          - name: incident_id
+            data_tests:
+              - not_null
+              - unique
+              - relationships:
+                  to: source('operational_snapshot', 'incidents')
+                  field: id
+          - name: cause_id
+            data_tests:
+              - not_null
+              - relationships:
+                  to: source('operational_snapshot', 'causes')
+                  field: id
