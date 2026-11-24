@@ -73,6 +73,8 @@ public class Machine {
         this.active = active;
     }
 
+    public UUID getId() { return id; }
+
     public String getUid() {
         return uid;
     }

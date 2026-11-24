@@ -1,0 +1,16 @@
+.incident-panel { border-top: 1px solid #4b5563; margin-top: 2rem; padding-top: 1.5rem; }
+.incident-panel h2 { font-size: 1.35rem; }
+.incident-panel h3 { margin-top: 1.5rem; }
+.incident-form { display: grid; gap: .6rem; margin-top: 1rem; }
+.incident-form textarea { width: 100%; max-width: 100%; box-sizing: border-box; padding: .8rem; border-radius: .5rem; color: #f9fafb; background: #111827; border: 1px solid #94a3b8; font: inherit; }
+.incident-form button { justify-self: start; }
+.incident-list { display: grid; gap: .55rem; }
+.incident-list button { text-align: left; padding: .8rem; background: #111827; border: 1px solid #64748b; border-radius: .6rem; color: inherit; cursor: pointer; }
+.incident-list button[aria-pressed="true"] { border-color: #93c5fd; outline: 1px solid #93c5fd; }
+.incident-list button span { display: block; margin-top: .3rem; overflow-wrap: anywhere; }
+.incident-chat { border-top: 1px solid #4b5563; margin-top: 1.5rem; }
+.incident-messages { list-style: none; padding: 0; display: grid; gap: .65rem; }
+.incident-messages li { background: #111827; padding: .8rem; border-radius: .6rem; overflow-wrap: anywhere; }
+.incident-messages li p { white-space: pre-wrap; margin-bottom: 0; }
+.incident-error { color: #fca5a5; }
+.incident-note { color: #fcd34d; }

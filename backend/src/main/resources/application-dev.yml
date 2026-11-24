@@ -2,3 +2,7 @@
 logging:
   level:
     com.tecnicoexperto: DEBUG
+
+app:
+  assistant:
+    mock-enabled: true # SOLO perfil dev, respuesta sin diagnóstico

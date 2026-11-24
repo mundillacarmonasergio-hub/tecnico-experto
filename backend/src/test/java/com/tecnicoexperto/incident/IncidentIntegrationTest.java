@@ -1,0 +1,96 @@
+package com.tecnicoexperto.incident;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import com.tecnicoexperto.AbstractIntegrationTest;
+import com.tecnicoexperto.user.Role;
+import com.tecnicoexperto.user.UserService;
+
+class IncidentIntegrationTest extends AbstractIntegrationTest {
+    private static final String PASSWORD = "password-de-prueba-123";
+    @Autowired UserService users;
+
+    private String login(Role role) throws Exception {
+        String name = "i" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        users.create(name, "Usuario de prueba", PASSWORD, role);
+        return tokenFrom(postJson("/api/auth/login", "{\"username\":\"" + name +
+                "\",\"password\":\"" + PASSWORD + "\"}", null));
+    }
+
+    private String createMachine(String admin) throws Exception {
+        String uid = "INC-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
+        HttpResponse<String> response = postJson("/api/machines", "{\"uid\":\"" + uid +
+                "\",\"name\":\"Máquina de prueba\",\"model\":\"M1\",\"manufacturer\":\"Demo\"}", admin);
+        assertThat(response.statusCode()).isEqualTo(201);
+        return uid;
+    }
+
+    private static String idFrom(String body) {
+        Matcher matcher = Pattern.compile("\"id\":\"([^\"]+)\"").matcher(body);
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
+    private HttpResponse<String> patch(String path, String body, String token) throws Exception {
+        return HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + token)
+                    .method("PATCH", HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void operario_crea_incidencia_y_envia_mensaje() throws Exception {
+        String uid = createMachine(login(Role.ADMIN));
+        String worker = login(Role.OPERARIO);
+        HttpResponse<String> created = postJson("/api/machines/" + uid + "/incidents",
+                "{\"symptomText\":\"Ruido anómalo\"}", worker);
+        assertThat(created.statusCode()).isEqualTo(201);
+        assertThat(created.body()).contains("Ruido anómalo", "ABIERTA");
+        String id = idFrom(created.body());
+        assertThat(get("/api/machines/" + uid + "/incidents", worker).body()).contains(id);
+        HttpResponse<String> message = postJson("/api/incidents/" + id + "/messages",
+                "{\"content\":\"Se observó una vibración\"}", worker);
+        assertThat(message.statusCode()).isEqualTo(201);
+        assertThat(get("/api/incidents/" + id + "/messages", worker).body())
+                .contains("Se observó una vibración").doesNotContain("SIMULACIÓN");
+    }
+
+    @Test
+    void separa_incidencias_de_operarios_y_limita_cambio_de_estado() throws Exception {
+        String uid = createMachine(login(Role.ADMIN));
+        String owner = login(Role.OPERARIO);
+        String another = login(Role.OPERARIO);
+        String id = idFrom(postJson("/api/machines/" + uid + "/incidents",
+                "{\"symptomText\":\"Alarma\"}", owner).body());
+        assertThat(get("/api/incidents/" + id, another).statusCode()).isEqualTo(404);
+        assertThat(get("/api/machines/" + uid + "/incidents", another).body()).doesNotContain(id);
+        assertThat(postJson("/api/incidents/" + id + "/messages", "{\"content\":\"X\"}", another)
+                .statusCode()).isEqualTo(404);
+        assertThat(patch("/api/incidents/" + id + "/status", "{\"status\":\"EN_CURSO\"}", owner)
+                .statusCode()).isEqualTo(403);
+        assertThat(patch("/api/incidents/" + id + "/status", "{\"status\":\"EN_CURSO\"}", login(Role.TECNICO))
+                .statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void valida_descripciones_y_exige_autenticacion() throws Exception {
+        String uid = createMachine(login(Role.ADMIN));
+        assertThat(postJson("/api/machines/" + uid + "/incidents",
+                "{\"symptomText\":\"prueba\"}", null).statusCode()).isEqualTo(401);
+        assertThat(postJson("/api/machines/" + uid + "/incidents",
+                "{\"symptomText\":\"  \"}", login(Role.OPERARIO)).statusCode()).isEqualTo(400);
+    }
+}

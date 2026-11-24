@@ -59,7 +59,7 @@
   color: #111827;
   border-radius: .75rem;
   padding: 1.25rem;
-  margin: 1rem 0;
+  margin: 1rem auto;
   width: min(100%, 330px);
   box-sizing: border-box;
   text-align: center;

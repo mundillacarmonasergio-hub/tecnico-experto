@@ -1,0 +1,66 @@
+package com.tecnicoexperto.incident;
+
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+import com.tecnicoexperto.common.api.PageResponse;
+import jakarta.validation.Valid;
+
+@RestController
+public class IncidentController {
+    private final IncidentService service;
+    IncidentController(IncidentService service) { this.service = service; }
+
+    @PostMapping("/api/machines/{uid}/incidents")
+    public ResponseEntity<IncidentResponse> create(@PathVariable String uid,
+            @Valid @RequestBody CreateIncidentRequest request, @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                service.create(uid, request.symptomText(), actor(jwt), privileged(jwt)));
+    }
+
+    @GetMapping("/api/machines/{uid}/incidents")
+    public PageResponse<IncidentResponse> list(@PathVariable String uid,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal Jwt jwt) {
+        Page<IncidentResponse> result = service.list(uid, actor(jwt), privileged(jwt), page, size);
+        return new PageResponse<>(result.getContent(), result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
+    }
+
+    @GetMapping("/api/incidents/{id}")
+    public IncidentResponse detail(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return service.detail(id, actor(jwt), privileged(jwt));
+    }
+
+    @PatchMapping("/api/incidents/{id}/status")
+    public IncidentResponse status(@PathVariable UUID id, @Valid @RequestBody ChangeStatusRequest request,
+            @AuthenticationPrincipal Jwt jwt) {
+        return service.changeStatus(id, request.status(), actor(jwt), privileged(jwt));
+    }
+
+    @GetMapping("/api/incidents/{id}/messages")
+    public PageResponse<MessageResponse> messages(@PathVariable UUID id,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size,
+            @AuthenticationPrincipal Jwt jwt) {
+        Page<MessageResponse> result = service.messages(id, actor(jwt), privileged(jwt), page, size);
+        return new PageResponse<>(result.getContent(), result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
+    }
+
+    @PostMapping("/api/incidents/{id}/messages")
+    public ResponseEntity<MessageResponse> message(@PathVariable UUID id,
+            @Valid @RequestBody NewMessageRequest request, @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                service.send(id, request.content(), actor(jwt), privileged(jwt)));
+    }
+
+    private static UUID actor(Jwt jwt) { return UUID.fromString(jwt.getSubject()); }
+    private static boolean privileged(Jwt jwt) {
+        String role = jwt.getClaimAsString("role");
+        return "ADMIN".equals(role) || "TECNICO".equals(role);
+    }
+}
