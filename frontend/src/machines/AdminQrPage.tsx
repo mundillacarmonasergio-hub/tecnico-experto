@@ -71,7 +71,7 @@ export function AdminQrPage({ accessToken, onRefresh }: Props) {
         if (!alive || controller.signal.aborted) return
         const message = reason instanceof MachineApiError || reason instanceof Error
           ? reason.message : 'No se ha podido cargar la etiqueta.'
-        setView({ kind: 'error', message })
+        setView({ kind: 'error', uid: uid ?? '', message })
       }
     }
 
