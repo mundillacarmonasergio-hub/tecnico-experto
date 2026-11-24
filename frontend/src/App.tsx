@@ -104,7 +104,7 @@ function Dashboard({
   loggingOut: boolean
   logoutError: string
 }) {
-  const [status, setStatus] = useState('Verificando usuario...')
+  const [verification, setVerification] = useState<'checking' | 'verified' | 'unavailable'>('checking')
   const [isAdmin, setIsAdmin] = useState(false)
   const [machineUid, setMachineUid] = useState('')
   const [machineError, setMachineError] = useState('')
@@ -132,13 +132,13 @@ function Dashboard({
         const profile: unknown = await response.json()
         const isUserAdmin = !!profile && typeof profile === 'object' && 'role' in profile && profile.role === 'ADMIN'
         if (active) {
-          setStatus('Identidad verificada correctamente.')
+          setVerification('verified')
           setIsAdmin(isUserAdmin)
         }
       } catch {
         if (active && !controller.signal.aborted) {
           setIsAdmin(false)
-          setStatus('No se ha podido verificar la identidad.')
+          setVerification('unavailable')
         }
       }
     }
@@ -152,9 +152,18 @@ function Dashboard({
 
   return (
     <main className="panel">
-      <h1>Panel principal</h1>
-      <p>Bienvenido a Técnico Experto.</p>
-      <p role="status">{status}</p>
+      <header className="dashboard-header">
+        <p className="dashboard-eyebrow">TÉCNICO EXPERTO · ÁREA DE TRABAJO</p>
+        <h1>Panel principal</h1>
+        <p className="dashboard-subtitle">
+          Escanea el QR de una máquina o introduce su código para acceder a su ficha.
+        </p>
+        <p role="status" className={`dashboard-session dashboard-session--${verification}`}>
+          {verification === 'checking' && 'Comprobando sesión…'}
+          {verification === 'verified' && 'Sesión verificada'}
+          {verification === 'unavailable' && 'No se ha podido verificar la sesión'}
+        </p>
+      </header>
 
       <section className="machine-access" aria-label="Acceso a máquinas">
         <h2>Consultar una máquina</h2>
