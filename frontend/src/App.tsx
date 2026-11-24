@@ -106,7 +106,6 @@ function Dashboard({
 }) {
   const [status, setStatus] = useState('Verificando usuario...')
   const [isAdmin, setIsAdmin] = useState(false)
-  const [refreshResult, setRefreshResult] = useState('')
   const [machineUid, setMachineUid] = useState('PRENSA-03')
   const [machineError, setMachineError] = useState('')
   const navigate = useNavigate()
@@ -150,14 +149,6 @@ function Dashboard({
       controller.abort()
     }
   }, [accessToken, onRefresh])
-
-  async function testRefresh() {
-    setRefreshResult('Renovando...')
-    const renewed = await onRefresh()
-    setRefreshResult(
-      renewed ? 'Token renovado correctamente.' : 'No se pudo renovar la sesión.',
-    )
-  }
 
   return (
     <main className="panel">
@@ -206,15 +197,6 @@ function Dashboard({
             Generar o imprimir etiqueta QR
           </Link>
         </section>
-      )}
-
-      {import.meta.env.DEV && (
-        <>
-          <button type="button" onClick={() => void testRefresh()} disabled={loggingOut}>
-            Probar renovación (desarrollo)
-          </button>
-          {refreshResult && <p role="status">{refreshResult}</p>}
-        </>
       )}
 
       {logoutError && <p role="alert" className="error">{logoutError}</p>}
