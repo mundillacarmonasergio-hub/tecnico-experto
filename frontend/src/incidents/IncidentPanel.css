@@ -91,3 +91,9 @@
 .incident-messages .incident-message-unknown strong { color: #cbd5e1; }
 .incident-messages .incident-message-system { color: #e2e8f0; }
 .incident-messages li small { color: #cbd5e1; font-size: .75rem; }
+
+.incident-production, .incident-production-confirmed { margin: 1.5rem 0; padding: 1rem; border: 1px solid #475569; border-radius: .75rem; background: #182233; }
+.incident-production-confirmed { border-color: #3b7563; color: #bbf7d0; }
+.incident-production-confirmed p { margin-top: .6rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.incident-production .incident-form p { color: #cbd5e1; font-size: .85rem; line-height: 1.6; }
+.incident-production button { max-width: 100%; white-space: normal; }
