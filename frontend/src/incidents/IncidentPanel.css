@@ -35,3 +35,46 @@
 
 .incident-panel .incident-list-intro { margin-bottom: 1.25rem; }
 .incident-chat .incident-current-status { margin-top: .75rem; }
+
+/* Espaciado y jerarquía visual de las acciones de intervención. */
+.incident-panel { text-align: left; }
+.incident-panel h2, .incident-panel h3, .incident-panel h4 { color: #f8fafc; }
+.incident-panel > h3 { margin: 2rem 0 .85rem; }
+.incident-panel .incident-list-intro { margin-bottom: 1.5rem; line-height: 1.65; color: #cbd5e1; }
+.incident-list { gap: 1rem; }
+.incident-entry { padding: 1rem; }
+.incident-entry .incident-chat { padding: 1.4rem .6rem .8rem; margin-top: 1rem; }
+.incident-chat h3 { margin: 0 0 1.2rem; font-size: 1.2rem; }
+.incident-chat .incident-description { line-height: 1.65; margin: 0 0 1rem; }
+.incident-chat .incident-current-status { margin: 0 0 1.25rem; color: #cbd5e1; }
+.incident-current-status strong { color: #f8fafc; }
+.incident-chat .incident-people-title { margin: 1.9rem 0 1rem; }
+.incident-people { margin: 0; gap: .75rem; }
+.incident-people li { padding: .9rem 1rem; background: #182233; }
+.incident-people li span { display: block; margin-top: .35rem; }
+.incident-actions { gap: .85rem; margin: 1.35rem 0 1.8rem; }
+.incident-chat .incident-messages-title { border-top: 1px solid #475569; padding-top: 1.5rem; margin: 0 0 1.15rem; }
+.incident-messages { gap: 1rem; margin: 0 0 1.75rem; }
+.incident-messages li { padding: 1rem; }
+.incident-messages li small { display: block; margin-top: .25rem; }
+.incident-messages li p { margin-top: .65rem; line-height: 1.6; }
+.incident-panel .incident-form { gap: .9rem; margin-top: 1.75rem; }
+.incident-panel .incident-form textarea { min-height: 7rem; }
+.incident-chat .incident-note { margin-top: 1.3rem; font-size: .85rem; line-height: 1.5; }
+.incident-join { padding: 1rem .6rem .6rem; display: grid; gap: 1rem; justify-items: start; }
+.incident-panel button.incident-btn { border: 1px solid transparent; border-radius: .6rem; padding: .7rem 1rem; min-height: 44px; font: inherit; font-size: .9rem; font-weight: 600; color: #fff; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
+.incident-panel button.incident-btn--primary { background: #1d4ed8; border-color: #60a5fa; }
+.incident-panel button.incident-btn--refresh { background: #334155; border-color: #94a3b8; }
+.incident-panel button.incident-btn--success { background: #166534; border-color: #4ade80; }
+.incident-panel button.incident-btn--leave { background: #991b1b; border-color: #f87171; }
+.incident-panel button.incident-btn--primary:hover:not(:disabled) { background: #2563eb; }
+.incident-panel button.incident-btn--refresh:hover:not(:disabled) { background: #475569; }
+.incident-panel button.incident-btn--success:hover:not(:disabled) { background: #15803d; }
+.incident-panel button.incident-btn--leave:hover:not(:disabled) { background: #b91c1c; }
+.incident-panel button:focus-visible { outline: 2px solid #bfdbfe; outline-offset: 3px; }
+@media (max-width: 540px) {
+  .incident-entry { padding: .7rem; }
+  .incident-entry .incident-chat { padding-inline: .15rem; }
+  .incident-actions { flex-direction: column; align-items: stretch; }
+  .incident-messages li { max-width: 95%; }
+}
