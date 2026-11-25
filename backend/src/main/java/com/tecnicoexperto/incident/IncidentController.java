@@ -89,6 +89,13 @@ public class IncidentController {
         return service.leave(id, participationId, actor(jwt), privileged(jwt));
     }
 
+    @DeleteMapping("/api/incidents/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> delete(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        service.delete(id, actor(jwt));
+        return ResponseEntity.noContent().build();
+    }
+
     private static UUID actor(Jwt jwt) { return UUID.fromString(jwt.getSubject()); }
     private static boolean privileged(Jwt jwt) {
         String role = jwt.getClaimAsString("role");
