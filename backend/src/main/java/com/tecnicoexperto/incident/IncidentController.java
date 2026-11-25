@@ -58,6 +58,32 @@ public class IncidentController {
                 service.send(id, request.content(), actor(jwt), privileged(jwt)));
     }
 
+    @GetMapping("/api/machines/{uid}/incidents/active")
+    public PageResponse<IncidentResponse> active(@PathVariable String uid,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal Jwt jwt) {
+        Page<IncidentResponse> result = service.active(uid, actor(jwt), privileged(jwt), page, size);
+        return new PageResponse<>(result.getContent(), result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
+    }
+
+    @PostMapping("/api/incidents/{id}/participants/join")
+    public ParticipantResponse join(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return service.join(id, actor(jwt), privileged(jwt));
+    }
+
+    @PostMapping("/api/incidents/{id}/participants/{participationId}/confirm")
+    public ParticipantResponse confirm(@PathVariable UUID id, @PathVariable UUID participationId,
+            @AuthenticationPrincipal Jwt jwt) {
+        return service.confirmParticipation(id, participationId, actor(jwt), privileged(jwt));
+    }
+
+    @PostMapping("/api/incidents/{id}/participants/{participationId}/leave")
+    public ParticipantResponse leave(@PathVariable UUID id, @PathVariable UUID participationId,
+            @AuthenticationPrincipal Jwt jwt) {
+        return service.leave(id, participationId, actor(jwt), privileged(jwt));
+    }
+
     private static UUID actor(Jwt jwt) { return UUID.fromString(jwt.getSubject()); }
     private static boolean privileged(Jwt jwt) {
         String role = jwt.getClaimAsString("role");
