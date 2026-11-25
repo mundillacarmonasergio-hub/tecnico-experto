@@ -159,7 +159,7 @@ function Dashboard({
   }, [accessToken, onRefresh])
 
   return (
-    <main className="panel">
+    <main className="panel dashboard-panel">
       <header className="dashboard-header">
         <p className="dashboard-eyebrow">TÉCNICO EXPERTO · ÁREA DE TRABAJO</p>
         <h1>Panel principal</h1>
@@ -179,7 +179,12 @@ function Dashboard({
         <>
       <section className="machine-access" aria-label="Acceso a máquinas">
         <h2>Consultar una máquina</h2>
-        <p><Link to="/scan">Escanear QR con la cámara o desde una imagen</Link></p>
+        <Link className="dashboard-scan-link" to="/scan">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M3 12h18" />
+          </svg>
+          <span>Escanear QR con la cámara o desde una imagen</span>
+        </Link>
         <form onSubmit={(event) => {
           event.preventDefault()
           const uid = machineUid.trim().toUpperCase()
@@ -203,7 +208,7 @@ function Dashboard({
             placeholder="Introduce el código de máquina"
             required
           />
-          <button type="submit">Abrir ficha</button>
+          <button className="dashboard-open-button" type="submit">Abrir ficha</button>
         </form>
         {machineError && <p role="alert" className="machine-input-error">{machineError}</p>}
       </section>
