@@ -14,3 +14,11 @@
 .incident-messages li p { white-space: pre-wrap; margin-bottom: 0; }
 .incident-error { color: #fca5a5; }
 .incident-note { color: #fcd34d; }
+
+.incident-entry { padding: .8rem; background: #111827; border: 1px solid #64748b; border-radius: .6rem; overflow-wrap: anywhere; }
+.incident-entry p { margin: .5rem 0; }
+.incident-actions { display: flex; gap: .6rem; flex-wrap: wrap; margin: 1rem 0; }
+.incident-people { list-style: none; padding: 0; display: grid; gap: .4rem; }
+.incident-people li { border: 1px solid #475569; border-radius: .5rem; padding: .65rem; overflow-wrap: anywhere; }
+.incident-people li span, .incident-messages small { color: #cbd5e1; font-size: .85rem; }
+.incident-panel button:disabled { cursor: not-allowed; opacity: .6; }
