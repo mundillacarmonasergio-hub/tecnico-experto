@@ -107,9 +107,9 @@ public class IncidentService {
         Incident incident = locked(id);
         authorized(id, userId, privileged);
         if (incident.getStatus() == IncidentStatus.CERRADA) throw new ConflictException("Incidencia cerrada");
-        if (participants.findByIncidentIdAndUserIdAndLeftAtIsNull(id, userId).isEmpty()) {
-            throw new ConflictException("Debes incorporarte a la incidencia para escribir");
-        }
+        var participation = participants.findByIncidentIdAndUserIdAndLeftAtIsNull(id, userId)
+                .orElseThrow(() -> new ConflictException("Debes incorporarte a la incidencia para escribir"));
+        requireNotExpired(participation, Instant.now());
         IncidentMessage saved = messages.save(IncidentMessage.createUser(id, userId, content.trim()));
         // Simulación aislada: NUNCA genera diagnósticos y solo puede activarse en el perfil dev.
         if (environment.matchesProfiles("dev") &&
@@ -147,6 +147,7 @@ public class IncidentService {
         Incident incident = activeForParticipation(id, userId, privileged);
         IncidentParticipant p = participants.findByIncidentIdAndUserIdAndLeftAtIsNull(id, userId)
                 .orElseGet(() -> participants.save(IncidentParticipant.join(incident.getId(), userId, Instant.now())));
+        requireNotExpired(p, Instant.now());
         return ParticipantResponse.from(p);
     }
 
@@ -154,16 +155,67 @@ public class IncidentService {
     public ParticipantResponse confirmParticipation(UUID id, UUID participationId, UUID userId, boolean privileged) {
         activeForParticipation(id, userId, privileged);
         IncidentParticipant p = ownActiveParticipation(id, participationId, userId);
-        p.confirm(Instant.now());
+        Instant now = Instant.now();
+        requireNotExpired(p, now);
+        p.confirm(now);
         return ParticipantResponse.from(p);
     }
 
     @Transactional
     public ParticipantResponse leave(UUID id, UUID participationId, UUID userId, boolean privileged) {
-        activeForParticipation(id, userId, privileged);
+        Incident incident = activeForParticipation(id, userId, privileged);
         IncidentParticipant p = ownActiveParticipation(id, participationId, userId);
-        p.leave(Instant.now(), ParticipantExitReason.VOLUNTARIA);
+        Instant now = Instant.now();
+        requireNotExpired(p, now);
+        p.leave(now, ParticipantExitReason.VOLUNTARIA);
+        participants.flush();
+        closeIfEmpty(incident, "SIN_PARTICIPANTES", now);
         return ParticipantResponse.from(p);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<ParticipationReminder> pendingReminders(UUID userId) {
+        checkEnabled(userId);
+        Instant now = Instant.now();
+        var result = new java.util.ArrayList<ParticipationReminder>();
+        for (IncidentParticipant p : participants.findByUserIdAndLeftAtIsNullAndReminderDueAtLessThanEqualOrderByReminderDueAtAsc(userId, now)) {
+            if (p.isExpired(now)) continue;
+            incidents.findById(p.getIncidentId()).filter(i -> i.getStatus() != IncidentStatus.CERRADA)
+                .ifPresent(i -> machineRepository.findById(i.getMachineId()).filter(Machine::isActive)
+                    .ifPresent(m -> result.add(new ParticipationReminder(i.getId(), p.getId(), m.getUid(), i.getSymptomText(), p.getResponseDeadline()))));
+        }
+        return result;
+    }
+
+    // Invocado por el planificador en una transacción independiente por incidencia.
+    @Transactional
+    public void expireParticipations(UUID id, Instant now) {
+        var found = incidents.findByIdForUpdate(id);
+        if (found.isEmpty() || found.get().getStatus() == IncidentStatus.CERRADA) return;
+        Incident incident = found.get();
+        boolean expired = false;
+        for (IncidentParticipant p : participants.findByIncidentIdAndLeftAtIsNullOrderByJoinedAtAsc(id)) {
+            if (p.isExpired(now)) {
+                p.leave(p.getResponseDeadline(), ParticipantExitReason.INACTIVIDAD);
+                expired = true;
+            }
+        }
+        if (expired) {
+            participants.flush();
+            closeIfEmpty(incident, "INACTIVIDAD", now);
+        }
+    }
+
+    private void closeIfEmpty(Incident incident, String reason, Instant now) {
+        if (participants.countByIncidentIdAndLeftAtIsNull(incident.getId()) == 0) {
+            incident.closeWithoutResolution(reason, now);
+            messages.save(IncidentMessage.create(incident.getId(), MessageRole.SYSTEM,
+                "Incidencia cerrada sin participantes activos. No se ha confirmado la reparación ni la vuelta a producción."));
+        }
+    }
+
+    private void requireNotExpired(IncidentParticipant p, Instant now) {
+        if (p.isExpired(now)) throw new ConflictException("El plazo de confirmación ha terminado.");
     }
 
     @Transactional
