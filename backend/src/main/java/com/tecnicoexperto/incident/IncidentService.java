@@ -219,6 +219,41 @@ public class IncidentService {
     }
 
     @Transactional
+    public IncidentResponse confirmProduction(UUID id, UUID userId, String note) {
+        User actor = users.findById(userId).filter(User::isEnabled)
+                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Usuario deshabilitado"));
+        boolean privileged = actor.getRole() == com.tecnicoexperto.user.Role.ADMIN
+                || actor.getRole() == com.tecnicoexperto.user.Role.TECNICO;
+        Incident incident = locked(id);
+        authorized(id, userId, privileged);
+        String uid = machineUid(incident.getMachineId(), false);
+        if (incident.getProductionConfirmedAt() != null) {
+            throw new ConflictException("La vuelta a producción ya está confirmada");
+        }
+        Instant now = Instant.now();
+        if (!privileged && incident.getStatus() != IncidentStatus.CERRADA) {
+            var own = participants.findByIncidentIdAndUserIdAndLeftAtIsNull(id, userId)
+                    .orElseThrow(() -> new ConflictException("Debes incorporarte para confirmar la reparación"));
+            requireNotExpired(own, now);
+        }
+        if (incident.getStatus() == IncidentStatus.CERRADA
+                && !("INACTIVIDAD".equals(incident.getClosureReason()) || "SIN_PARTICIPANTES".equals(incident.getClosureReason()))) {
+            throw new ConflictException("Esta incidencia no admite una confirmación posterior");
+        }
+        if (note == null || note.isBlank() || note.length() > 4000) {
+            throw new IllegalArgumentException("Describe la intervención realizada");
+        }
+        for (IncidentParticipant p : participants.findByIncidentIdAndLeftAtIsNullOrderByJoinedAtAsc(id)) {
+            if (p.isExpired(now)) p.leave(p.getResponseDeadline(), ParticipantExitReason.INACTIVIDAD);
+            else p.leave(now, ParticipantExitReason.CIERRE_INCIDENCIA);
+        }
+        incident.confirmProduction(userId, note.trim(), now);
+        messages.save(IncidentMessage.create(id, MessageRole.SYSTEM,
+                "Vuelta a producción confirmada por " + actor.getDisplayName() + ". Intervención: " + note.trim()));
+        return IncidentResponse.from(incident, uid);
+    }
+
+    @Transactional
     public void delete(UUID id, UUID actorId) {
         if (users.findById(actorId).filter(u -> u.isEnabled()
                 && u.getRole() == com.tecnicoexperto.user.Role.ADMIN).isEmpty()) {
