@@ -67,6 +67,11 @@ public class IncidentController {
                 result.getTotalElements(), result.getTotalPages());
     }
 
+    @GetMapping("/api/incidents/{id}/participants")
+    public java.util.List<ParticipantView> participants(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return service.activeParticipants(id, actor(jwt), privileged(jwt));
+    }
+
     @PostMapping("/api/incidents/{id}/participants/join")
     public ParticipantResponse join(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
         return service.join(id, actor(jwt), privileged(jwt));
