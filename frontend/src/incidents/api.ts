@@ -12,6 +12,16 @@ export type IncidentMessage = {
   role: 'USER' | 'ASSISTANT' | 'SYSTEM'
   content: string
   createdAt: string
+  authorId: string | null
+  authorDisplayName: string | null
+}
+export type Participant = {
+  id: string
+  userId: string
+  displayName: string | null
+  joinedAt: string
+  lastConfirmationAt: string | null
+  own: boolean
 }
 export type Page<T> = {
   content: T[]
