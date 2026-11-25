@@ -1,0 +1,64 @@
+/* Indicador común para la lectura de QR y la entrada manual de un código. */
+.machine-opening {
+  margin-top: 1rem;
+  padding: 2.25rem 1rem 1.5rem;
+  border: 1px solid #3c7665;
+  border-radius: .85rem;
+  color: #ecfdf5;
+  background: linear-gradient(155deg, #143c38, #102a36 75%);
+  text-align: center;
+  animation: machine-opening-enter 240ms ease-out both;
+}
+.machine-opening-icon {
+  display: grid;
+  place-items: center;
+  margin: 0 auto 1rem;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: #166b55;
+  color: #d1fae5;
+  font-size: 2rem;
+  font-weight: 700;
+}
+.machine-opening h2 {
+  margin: 0 0 .5rem;
+  color: #ecfdf5;
+  font-size: 1.5rem;
+}
+.machine-opening p {
+  color: #d1fae5;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.machine-opening-progress {
+  width: min(100%, 280px);
+  height: 9px;
+  margin: 1.5rem auto 0;
+  border-radius: 999px;
+  background: #32645c;
+  overflow: hidden;
+}
+.machine-opening-progress-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #6ee7b7;
+  border-radius: inherit;
+  animation-name: machine-opening-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes machine-opening-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes machine-opening-fill {
+  from { width: 0; }
+  to { width: 100%; }
+}
+/* Reducir movimiento elimina la entrada decorativa, pero conserva el indicador
+   funcional de progreso (sin desplazamientos ni parpadeos). */
+@media (prefers-reduced-motion: reduce) {
+  .machine-opening { animation: none; }
+}

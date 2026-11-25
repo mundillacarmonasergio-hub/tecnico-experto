@@ -1,0 +1,61 @@
+.admin-qr-page {
+  width: min(100% - 2rem, 820px);
+  margin: 2rem auto;
+  text-align: left;
+}
+.admin-qr-nav { margin-bottom: 1rem; }
+.admin-qr-card {
+  border: 1px solid #475569;
+  border-radius: 1rem;
+  padding: clamp(1rem, 4vw, 2rem);
+  background: #1f2937;
+  color: #f9fafb;
+}
+.admin-qr-card h1 { font-size: clamp(1.5rem, 4vw, 2.2rem); margin: 0 0 1rem; }
+.admin-qr-card > p { line-height: 1.5; }
+.admin-qr-card button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* QR imprimible: solo en la página de administración. */
+.machine-qr-section {
+  border-top: 1px solid #4b5563;
+  margin-top: 1.8rem;
+  padding-top: 1.5rem;
+}
+.machine-qr-section h2 { font-size: 1.25rem; margin: 0 0 .3rem; }
+.machine-qr-section > p { line-height: 1.5; }
+.machine-qr-label {
+  background: white;
+  color: #111827;
+  border-radius: .75rem;
+  padding: 1.25rem;
+  margin: 1rem auto;
+  width: min(100%, 330px);
+  box-sizing: border-box;
+  text-align: center;
+}
+.machine-qr-label-heading { margin: 0; font-size: .7rem; letter-spacing: .12em; font-weight: 800; }
+.machine-qr-label-name { font-weight: 700; margin: .4rem 0 .2rem; }
+.machine-qr-label-uid { font-weight: 600; margin: .2rem 0 .75rem; }
+.machine-qr-label svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.machine-qr-label-url { font-size: .68rem; overflow-wrap: anywhere; margin: .75rem 0 0; }
+.machine-qr-warning { color: #fde68a; border-left: 3px solid #eab308; padding-left: .75rem; }
+.machine-qr-info { opacity: .85; }
+.machine-qr-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.machine-qr-feedback { color: #86efac; }
+@media print {
+  body, html { background: #fff !important; margin: 0 !important; }
+  body * { visibility: hidden !important; }
+  .machine-qr-label, .machine-qr-label * { visibility: visible !important; }
+  .machine-qr-label {
+    position: absolute !important;
+    left: 8mm !important;
+    top: 8mm !important;
+    width: 85mm !important;
+    border: 1px solid #111 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    color: #111 !important;
+    background: white !important;
+    print-color-adjust: exact;
+  }
+}

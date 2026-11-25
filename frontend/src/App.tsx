@@ -17,7 +17,10 @@ import {
 } from 'react-router'
 import { login, logoutSession, refreshSession, type Session } from './auth/api'
 import { MachinePage } from './machines/MachinePage'
+import { MachineScanner } from './machines/MachineScanner'
+import { AdminQrPage } from './machines/AdminQrPage'
 import { validMachineUid } from './machines/api'
+import { MachineOpening, MACHINE_OPENING_DURATION_MS } from './machines/MachineOpening'
 import './App.css'
 
 function Login({
@@ -43,7 +46,7 @@ function Login({
       const next = await login(username, password)
       onAuthenticated(next)
       const from = (location.state as { from?: unknown } | null)?.from
-      const destination = typeof from === 'string' && /^\/machines\/[A-Za-z0-9_-]{1,64}$/.test(from)
+      const destination = typeof from === 'string' && (/^\/machines\/[A-Za-z0-9_-]{1,64}$/.test(from) || /^\/admin\/machines\/[A-Za-z0-9_-]{1,64}\/qr$/.test(from) || from === '/scan')
         ? from
         : '/'
       navigate(destination, { replace: true })
@@ -102,11 +105,17 @@ function Dashboard({
   loggingOut: boolean
   logoutError: string
 }) {
-  const [status, setStatus] = useState('Verificando usuario...')
-  const [refreshResult, setRefreshResult] = useState('')
-  const [machineUid, setMachineUid] = useState('PRENSA-03')
+  const [verification, setVerification] = useState<'checking' | 'verified' | 'unavailable'>('checking')
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [machineUid, setMachineUid] = useState('')
   const [machineError, setMachineError] = useState('')
+  const [openingUid, setOpeningUid] = useState<string | null>(null)
+  const openingTimer = useRef<number | null>(null)
   const navigate = useNavigate()
+
+  useEffect(() => () => {
+    if (openingTimer.current !== null) window.clearTimeout(openingTimer.current)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -127,10 +136,16 @@ function Dashboard({
           })
         }
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
-        if (active) setStatus('Identidad verificada correctamente.')
+        const profile: unknown = await response.json()
+        const isUserAdmin = !!profile && typeof profile === 'object' && 'role' in profile && profile.role === 'ADMIN'
+        if (active) {
+          setVerification('verified')
+          setIsAdmin(isUserAdmin)
+        }
       } catch {
         if (active && !controller.signal.aborted) {
-          setStatus('No se ha podido verificar la identidad.')
+          setIsAdmin(false)
+          setVerification('unavailable')
         }
       }
     }
@@ -142,23 +157,28 @@ function Dashboard({
     }
   }, [accessToken, onRefresh])
 
-  async function testRefresh() {
-    setRefreshResult('Renovando...')
-    const renewed = await onRefresh()
-    setRefreshResult(
-      renewed ? 'Token renovado correctamente.' : 'No se pudo renovar la sesión.',
-    )
-  }
-
   return (
     <main className="panel">
-      <h1>Panel principal</h1>
-      <p>Bienvenido a Técnico Experto.</p>
-      <p role="status">{status}</p>
+      <header className="dashboard-header">
+        <p className="dashboard-eyebrow">TÉCNICO EXPERTO · ÁREA DE TRABAJO</p>
+        <h1>Panel principal</h1>
+        <p className="dashboard-subtitle">
+          Escanea el QR de una máquina o introduce su código para acceder a su ficha.
+        </p>
+        <p role="status" className={`dashboard-session dashboard-session--${verification}`}>
+          {verification === 'checking' && 'Comprobando sesión…'}
+          {verification === 'verified' && 'Sesión verificada'}
+          {verification === 'unavailable' && 'No se ha podido verificar la sesión'}
+        </p>
+      </header>
 
+      {openingUid ? (
+        <MachineOpening uid={openingUid} method="manual" />
+      ) : (
+        <>
       <section className="machine-access" aria-label="Acceso a máquinas">
         <h2>Consultar una máquina</h2>
-        <p>Prueba con <Link to="/machines/PRENSA-03">PRENSA-03</Link>, la máquina de demostración.</p>
+        <p><Link to="/scan">Escanear QR con la cámara o desde una imagen</Link></p>
         <form onSubmit={(event) => {
           event.preventDefault()
           const uid = machineUid.trim().toUpperCase()
@@ -166,15 +186,20 @@ function Dashboard({
             setMachineError('Introduce un identificador válido (letras, números, guiones o guion bajo).')
             return
           }
+          if (openingTimer.current !== null) return
           setMachineError('')
-          navigate(`/machines/${encodeURIComponent(uid)}`)
+          setOpeningUid(uid)
+          openingTimer.current = window.setTimeout(() => {
+            openingTimer.current = null
+            navigate(`/machines/${encodeURIComponent(uid)}`)
+          }, MACHINE_OPENING_DURATION_MS)
         }}>
           <label htmlFor="machine-uid">Código de máquina</label>
           <input
             id="machine-uid"
             value={machineUid}
             onChange={(event) => setMachineUid(event.target.value)}
-            placeholder="Ej.: PRENSA-03"
+            placeholder="Introduce el código de máquina"
             required
           />
           <button type="submit">Abrir ficha</button>
@@ -182,12 +207,21 @@ function Dashboard({
         {machineError && <p role="alert" className="machine-input-error">{machineError}</p>}
       </section>
 
-      {import.meta.env.DEV && (
-        <>
-          <button type="button" onClick={() => void testRefresh()} disabled={loggingOut}>
-            Probar renovación (desarrollo)
-          </button>
-          {refreshResult && <p role="status">{refreshResult}</p>}
+      {isAdmin && (
+        <section className="machine-access" aria-label="Gestión de etiquetas QR">
+          <h2>Administración · Etiquetas QR</h2>
+          <p>Prepara la etiqueta física de una máquina para imprimirla y pegarla en el equipo.</p>
+          <Link to={`/admin/machines/${encodeURIComponent(machineUid.trim().toUpperCase())}/qr`}
+            onClick={(event) => {
+              if (!validMachineUid(machineUid.trim().toUpperCase())) {
+                event.preventDefault()
+                setMachineError('Introduce primero un código de máquina válido.')
+              }
+            }}>
+            Generar o imprimir etiqueta QR
+          </Link>
+        </section>
+      )}
         </>
       )}
 
@@ -346,6 +380,22 @@ export default function App() {
             ) : (
               <Navigate to="/login" replace />
             )}
+          />
+          <Route
+            path="/scan"
+            element={
+              <RequireSession session={session}>
+                <MachineScanner />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/admin/machines/:uid/qr"
+            element={
+              <RequireSession session={session}>
+                <AdminQrPage accessToken={session?.accessToken ?? ''} onRefresh={renewAccess} />
+              </RequireSession>
+            }
           />
           <Route
             path="/machines/:uid"
