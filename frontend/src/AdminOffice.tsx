@@ -184,8 +184,16 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
         <section className="admin-section" aria-labelledby="admin-machine-list">
         <div className="admin-section-heading"><h2 id="admin-machine-list">Inventario de maquinaria</h2>{machines && <span className="admin-count">{machines.totalElements} {machines.totalElements === 1 ? 'máquina' : 'máquinas'}</span>}</div>
         <p className="admin-description">Consulta las fichas, las incidencias y las etiquetas de cada equipo.</p>
-        <div className="admin-table admin-responsive-table admin-machines-table"><table><thead><tr><th>UID</th><th>Nombre</th><th>Estado</th><th>Acciones</th></tr></thead>
-          <tbody>{machines?.content.map(m => <tr key={m.uid} id={'admin-machine-row-' + m.uid} className="admin-scroll-target"><td data-label="UID" className="admin-identifier"><span>{m.uid}</span></td><td data-label="Nombre"><span>{m.name}</span></td><td data-label="Estado"><span className={m.active ? 'admin-state admin-state--active' : 'admin-state admin-state--inactive'}>{m.active ? 'Activa' : 'Inactiva'}</span></td><td data-label="Acciones" className="admin-action-cell"><div className="admin-machine-actions">
+        <ul className="admin-machine-list">
+          {machines?.content.map(m => <li key={m.uid} id={'admin-machine-row-' + m.uid} className="admin-machine-card admin-scroll-target">
+            <dl className="admin-machine-info">
+              <div><dt>UID</dt><dd className="admin-machine-uid">{m.uid}</dd></div>
+              <div><dt>Nombre</dt><dd>{m.name}</dd></div>
+              <div><dt>Estado</dt><dd><span className={m.active ? 'admin-state admin-state--active' : 'admin-state admin-state--inactive'}>{m.active ? 'Activa' : 'Inactiva'}</span></dd></div>
+            </dl>
+            <div className="admin-machine-action-block">
+              <p className="admin-machine-action-label">Acciones</p>
+              <div className="admin-machine-actions">
             <button disabled={busy} onClick={() => { setEditing(true); setMf({ uid: m.uid, name: m.name, model: m.model ?? '', manufacturer: m.manufacturer ?? '', location: m.location ?? '', installDate: m.installDate ?? '', lastMaintenance: m.lastMaintenance ?? '' }); setScrollTarget({ id: 'admin-machine-editor' }) }}>Editar</button>
             <button className={m.active ? 'admin-deactivate' : 'admin-enable'} disabled={busy} onClick={() => {
               if (m.active && !window.confirm('¿Desactivar esta máquina?')) return
@@ -204,9 +212,11 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
               onClick={() => toggleMachineIncidents(m.uid)}>{incidentMachine === m.uid ? 'Ocultar incidencias' : 'Gestionar incidencias'}</button>
             <Link className="admin-action-link admin-machine-tool" to={'/machines/' + encodeURIComponent(m.uid)}>Consultar ficha</Link>
             <Link className="admin-action-link admin-machine-tool" to={'/admin/machines/' + encodeURIComponent(m.uid) + '/qr'}>Generar o imprimir QR</Link>
-          </div></td></tr>)}
-          {!machines?.content.length && <tr><td colSpan={4} className="admin-empty">{machines ? 'No hay máquinas en esta página.' : 'Listado aún no disponible.'}</td></tr>}
-          </tbody></table></div>
+              </div>
+            </div>
+          </li>)}
+          {!machines?.content.length && <li className="admin-machine-empty">{machines ? 'No hay máquinas en esta página.' : 'Listado aún no disponible.'}</li>}
+        </ul>
         {machines && machines.totalPages > 1 && <div className="admin-tabs admin-pagination"><button disabled={mp === 0} onClick={() => setMp(n => n - 1)}>Anterior</button><span>Página {mp + 1}</span><button disabled={!machines || mp + 1 >= machines.totalPages} onClick={() => setMp(n => n + 1)}>Siguiente</button></div>}
         </section>
         {incidentMachine && <section id="admin-incident-section" className="admin-section admin-scroll-target" aria-labelledby="admin-incident-list">
