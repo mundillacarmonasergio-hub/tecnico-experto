@@ -128,18 +128,18 @@
 .dashboard-panel .dashboard-logout button {
   display: flex; align-items: center; justify-content: center; gap: .7rem;
   width: 100%; box-sizing: border-box; min-height: 52px; margin: 0;
-  padding: .8rem 1rem; border-radius: .65rem; border: 1px solid #64748b;
-  background: #334155; color: #f8fafc; font: inherit; font-size: .9rem;
+  padding: .8rem 1rem; border-radius: .65rem; border: 1px solid #a6bdd4;
+  background: #b9cee3; color: #172c43; font: inherit; font-size: .9rem;
   font-weight: 600; line-height: 1.4; text-align: center; text-decoration: none;
   white-space: normal; cursor: pointer;
 }
-.dashboard-panel .dashboard-scan-link { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
+.dashboard-panel .dashboard-scan-link { background: #a7c9ed; border-color: #bdd9f5; color: #142e4a; }
 .dashboard-panel .dashboard-scan-link svg { flex: 0 0 22px; }
 .dashboard-panel .dashboard-scan-link span { min-width: 0; }
-.dashboard-panel .dashboard-admin-link { background: #243750; border-color: #54759c; }
-.dashboard-panel .dashboard-scan-link:hover { background: #2563eb; }
+.dashboard-panel .dashboard-admin-link { background: #b7cdeb; border-color: #cadcf4; }
+.dashboard-panel .dashboard-scan-link:hover { background: #bedbf6; }
 .dashboard-panel .dashboard-open-button:hover,
-.dashboard-panel .dashboard-logout button:hover:not(:disabled) { background: #475569; }
-.dashboard-panel .dashboard-admin-link:hover { background: #355174; }
+.dashboard-panel .dashboard-logout button:hover:not(:disabled) { background: #d0dfed; }
+.dashboard-panel .dashboard-admin-link:hover { background: #ceddf3; }
 .dashboard-panel a:focus-visible, .dashboard-panel button:focus-visible, .dashboard-panel input:focus-visible { outline: 2px solid #bfdbfe; outline-offset: 3px; }
 .dashboard-panel button:disabled { cursor: not-allowed; opacity: .5; }
