@@ -28,8 +28,9 @@
 .incident-toggle .incident-chevron { position: absolute; right: .8rem; top: .6rem; font-size: 1.2rem; }
 .incident-join { padding: .6rem; }
 .incident-messages li { max-width: 85%; min-width: 0; }
-.incident-messages .incident-message-own { justify-self: end; background: #1e3a5f; border: 1px solid #3b82f6; }
-.incident-messages .incident-message-other { justify-self: start; border: 1px solid #475569; }
+.incident-messages .incident-message-own { justify-self: end; background: #28364e; border: 1px solid #5b7499; }
+.incident-messages .incident-message-other { justify-self: start; background: #334155; border: 1px solid #64748b; }
+.incident-messages .incident-message-unknown { justify-self: start; background: #253040; border: 1px solid #475569; }
 .incident-messages .incident-message-system { justify-self: stretch; max-width: none; background: #263346; border: 1px dashed #64748b; }
 .incident-entry .incident-chat { padding: .6rem; }
 
@@ -63,11 +64,11 @@
 .incident-chat .incident-note { margin-top: 1.3rem; font-size: .85rem; line-height: 1.5; }
 .incident-join { padding: 1rem .6rem .6rem; display: grid; gap: 1rem; justify-items: start; }
 .incident-panel button.incident-btn { border: 1px solid transparent; border-radius: .6rem; padding: .7rem 1rem; min-height: 44px; font: inherit; font-size: .9rem; font-weight: 600; color: #fff; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
-.incident-panel button.incident-btn--primary { background: #1d4ed8; border-color: #60a5fa; }
+.incident-panel button.incident-btn--primary { background: #28364e; border-color: #5b7499; }
 .incident-panel button.incident-btn--refresh { background: #334155; border-color: #94a3b8; }
 .incident-panel button.incident-btn--success { background: #166534; border-color: #4ade80; }
 .incident-panel button.incident-btn--leave { background: #991b1b; border-color: #f87171; }
-.incident-panel button.incident-btn--primary:hover:not(:disabled) { background: #2563eb; }
+.incident-panel button.incident-btn--primary:hover:not(:disabled) { background: #354963; border-color: #7895ba; }
 .incident-panel button.incident-btn--refresh:hover:not(:disabled) { background: #475569; }
 .incident-panel button.incident-btn--success:hover:not(:disabled) { background: #15803d; }
 .incident-panel button.incident-btn--leave:hover:not(:disabled) { background: #b91c1c; }
@@ -78,3 +79,15 @@
   .incident-actions { flex-direction: column; align-items: stretch; }
   .incident-messages li { max-width: 95%; }
 }
+
+/* Burbujas de conversación con la paleta azul del panel principal. */
+.incident-messages { grid-template-columns: minmax(0, 1fr); }
+.incident-messages li { box-sizing: border-box; color: #f8fafc; text-align: left; }
+.incident-messages .incident-message-own { border-bottom-right-radius: .25rem; }
+.incident-messages .incident-message-other,
+.incident-messages .incident-message-unknown { border-bottom-left-radius: .25rem; }
+.incident-messages .incident-message-own strong { color: #dbeafe; }
+.incident-messages .incident-message-other strong { color: #e2e8f0; }
+.incident-messages .incident-message-unknown strong { color: #cbd5e1; }
+.incident-messages .incident-message-system { color: #e2e8f0; }
+.incident-messages li small { color: #cbd5e1; font-size: .75rem; }
