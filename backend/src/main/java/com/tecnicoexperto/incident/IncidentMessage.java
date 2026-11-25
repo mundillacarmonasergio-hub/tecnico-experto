@@ -2,6 +2,7 @@ package com.tecnicoexperto.incident;
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.Objects;
 import jakarta.persistence.*;
 
 @Entity
@@ -11,6 +12,8 @@ public class IncidentMessage {
     private UUID id;
     @Column(name = "incident_id", nullable = false)
     private UUID incidentId;
+    @Column(name = "author_id")
+    private UUID authorId;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, columnDefinition = "text")
     private MessageRole role;
@@ -27,6 +30,12 @@ public class IncidentMessage {
         message.content = content;
         return message;
     }
+    static IncidentMessage createUser(UUID incidentId, UUID authorId, String content) {
+        IncidentMessage message = create(incidentId, MessageRole.USER, content);
+        message.authorId = Objects.requireNonNull(authorId);
+        return message;
+    }
+    public UUID getAuthorId() { return authorId; }
     public UUID getId() { return id; }
     public UUID getIncidentId() { return incidentId; }
     public MessageRole getRole() { return role; }
