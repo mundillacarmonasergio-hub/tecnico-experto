@@ -65,6 +65,13 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
     finally { setBusy(false) }
   }
 
+  useEffect(() => {
+    const refresh = () => setRevision(v => v + 1)
+    window.addEventListener('incident-participation-changed', refresh)
+    const timer = window.setInterval(refresh, 15000)
+    return () => { window.removeEventListener('incident-participation-changed', refresh); window.clearInterval(timer) }
+  }, [])
+
   const visibleHistory = history.filter(i => !open.some(o => o.id === i.id))
   function renderIncident(i: Incident, canRead: boolean) {
     const expanded = selected === i.id
@@ -113,6 +120,7 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
   const [participants, setParticipants] = useState<Participant[]>([])
   const [messages, setMessages] = useState<IncidentMessage[]>([])
   const [status, setStatus] = useState(incident.status)
+  const [closureReason, setClosureReason] = useState(incident.closureReason)
   const [messageText, setMessageText] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -131,7 +139,7 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
         const last = first.totalPages > 1
           ? await request<Page<IncidentMessage>>(base + '/messages?size=50&page=' + (first.totalPages - 1)) : first
         if (!cancelled) {
-          setStatus(detail.status); setParticipants(people); setMessages(last.content)
+          setStatus(detail.status); setClosureReason(detail.closureReason); setParticipants(people); setMessages(last.content)
           setMore(first.totalPages > 1); setReady(true)
         }
       } catch (e) {
@@ -161,6 +169,7 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
     <h3>Conversación compartida</h3>
     <p className="incident-description">{incident.symptomText}</p>
     <p className="incident-current-status">ESTADO: <strong>{status.replace('_', ' ')}</strong></p>
+    {status === 'CERRADA' && (closureReason === 'INACTIVIDAD' || closureReason === 'SIN_PARTICIPANTES') && <p className="incident-note">Cerrada sin resolución confirmada. No se ha confirmado la vuelta a producción.</p>}
     {error && <p role="alert" className="incident-error">{error}</p>}
     <button className="incident-btn incident-btn--refresh" type="button" disabled={busy} onClick={() => { setError(''); setReload(v => v + 1) }}>Actualizar conversación</button>
     {!ready && <p role="status">Información pendiente de actualización.</p>}
