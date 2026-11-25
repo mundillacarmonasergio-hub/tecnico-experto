@@ -209,10 +209,11 @@ function Dashboard({
       </section>
 
       {isAdmin && (
-        <section className="machine-access" aria-label="Gestión de etiquetas QR">
-          <h2>Administración</h2>
-          <p><Link to="/admin">Abrir back office</Link></p>
-          <p>Prepara la etiqueta física de una máquina para imprimirla y pegarla en el equipo.</p>
+        <section className="machine-access dashboard-admin" aria-label="Administración del sistema">
+          <h2>Administración del sistema</h2>
+          <p>Gestiona usuarios, maquinaria e incidencias desde el panel de administración.</p>
+          <Link className="dashboard-admin-link" to="/admin">Acceder al panel de administración <span aria-hidden="true">→</span></Link>
+          <p className="dashboard-admin-qr-note">Genera las etiquetas QR de las máquinas.</p>
           <Link to={`/admin/machines/${encodeURIComponent(machineUid.trim().toUpperCase())}/qr`}
             onClick={(event) => {
               if (!validMachineUid(machineUid.trim().toUpperCase())) {
@@ -227,10 +228,12 @@ function Dashboard({
         </>
       )}
 
-      {logoutError && <p role="alert" className="error">{logoutError}</p>}
-      <button type="button" onClick={onLogout} disabled={loggingOut}>
-        {loggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
-      </button>
+      <footer className="dashboard-logout">
+        {logoutError && <p role="alert" className="error">{logoutError}</p>}
+        <button type="button" onClick={onLogout} disabled={loggingOut}>
+          {loggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
+        </button>
+      </footer>
     </main>
   )
 }
