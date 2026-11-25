@@ -68,6 +68,13 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<User> list(int page, int size) {
+        return users.findAll(org.springframework.data.domain.PageRequest.of(
+                Math.max(0, page), Math.min(50, Math.max(1, size)),
+                org.springframework.data.domain.Sort.by("username")));
+    }
+
+    @Transactional(readOnly = true)
     public Optional<User> findByUsername(String username) {
         return users.findByUsername(normalize(username));
     }
