@@ -89,6 +89,11 @@ public class IncidentController {
         return service.leave(id, participationId, actor(jwt), privileged(jwt));
     }
 
+    @GetMapping("/api/incidents/reminders")
+    public java.util.List<ParticipationReminder> reminders(@AuthenticationPrincipal Jwt jwt) {
+        return service.pendingReminders(actor(jwt));
+    }
+
     @DeleteMapping("/api/incidents/{id}")
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> delete(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
