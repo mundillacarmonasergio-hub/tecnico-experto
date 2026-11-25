@@ -89,6 +89,12 @@ public class IncidentController {
         return service.leave(id, participationId, actor(jwt), privileged(jwt));
     }
 
+    @PostMapping("/api/incidents/{id}/confirm-production")
+    public IncidentResponse confirmProduction(@PathVariable UUID id,
+            @Valid @RequestBody ConfirmProductionRequest request, @AuthenticationPrincipal Jwt jwt) {
+        return service.confirmProduction(id, actor(jwt), request.note());
+    }
+
     @GetMapping("/api/incidents/reminders")
     public java.util.List<ParticipationReminder> reminders(@AuthenticationPrincipal Jwt jwt) {
         return service.pendingReminders(actor(jwt));
