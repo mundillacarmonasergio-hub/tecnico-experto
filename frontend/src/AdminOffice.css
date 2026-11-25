@@ -1,0 +1,10 @@
+.admin-office { width: min(1100px, 100%); box-sizing: border-box; padding: clamp(16px, 4vw, 32px); background: #1e293b; border: 1px solid #475569; border-radius: 16px; text-align: left; }
+.admin-tabs, .admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.admin-tabs button[aria-pressed="true"] { outline: 2px solid #93c5fd; }
+.admin-form { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 1rem; align-items: end; }
+.admin-form label { display: grid; gap: .4rem; }
+.admin-form input, .admin-form select { min-width: 0; padding: .65rem; border: 1px solid #64748b; border-radius: .5rem; font: inherit; }
+.admin-table { overflow-x: auto; margin: 1rem 0; }
+.admin-table table { width: 100%; border-collapse: collapse; }
+.admin-table th, .admin-table td { text-align: left; padding: .75rem; border-bottom: 1px solid #475569; }
+.admin-office button:disabled { opacity: .5; cursor: not-allowed; }
