@@ -21,6 +21,7 @@ import { MachineScanner } from './machines/MachineScanner'
 import { AdminQrPage } from './machines/AdminQrPage'
 import { validMachineUid } from './machines/api'
 import { MachineOpening, MACHINE_OPENING_DURATION_MS } from './machines/MachineOpening'
+import { AdminOffice } from './AdminOffice'
 import './App.css'
 
 function Login({
@@ -46,7 +47,7 @@ function Login({
       const next = await login(username, password)
       onAuthenticated(next)
       const from = (location.state as { from?: unknown } | null)?.from
-      const destination = typeof from === 'string' && (/^\/machines\/[A-Za-z0-9_-]{1,64}$/.test(from) || /^\/admin\/machines\/[A-Za-z0-9_-]{1,64}\/qr$/.test(from) || from === '/scan')
+      const destination = typeof from === 'string' && (/^\/machines\/[A-Za-z0-9_-]{1,64}$/.test(from) || /^\/admin\/machines\/[A-Za-z0-9_-]{1,64}\/qr$/.test(from) || from === '/scan' || from === '/admin')
         ? from
         : '/'
       navigate(destination, { replace: true })
@@ -209,7 +210,8 @@ function Dashboard({
 
       {isAdmin && (
         <section className="machine-access" aria-label="Gestión de etiquetas QR">
-          <h2>Administración · Etiquetas QR</h2>
+          <h2>Administración</h2>
+          <p><Link to="/admin">Abrir back office</Link></p>
           <p>Prepara la etiqueta física de una máquina para imprimirla y pegarla en el equipo.</p>
           <Link to={`/admin/machines/${encodeURIComponent(machineUid.trim().toUpperCase())}/qr`}
             onClick={(event) => {
@@ -386,6 +388,14 @@ export default function App() {
             element={
               <RequireSession session={session}>
                 <MachineScanner />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <RequireSession session={session}>
+                <AdminOffice accessToken={session?.accessToken ?? ''} onRefresh={renewAccess} />
               </RequireSession>
             }
           />
