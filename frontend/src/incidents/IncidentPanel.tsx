@@ -10,6 +10,7 @@ type Props = {
 }
 
 export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
+  const [privileged, setPrivileged] = useState(false)
   const [actorId, setActorId] = useState<string | null>(null)
   const [history, setHistory] = useState<Incident[]>([])
   const [open, setOpen] = useState<Incident[]>([])
@@ -27,11 +28,12 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
     let cancelled = false
     void (async () => {
       try {
-        const profile = await request<{ id: string }>('/api/users/me')
+        const profile = await request<{ id: string; role: string }>('/api/users/me')
         const past = await request<Page<Incident>>(base + '?size=50')
         const current = active ? await request<Page<Incident>>(base + '/active?size=50') : null
         if (!cancelled) {
           setActorId(profile.id)
+          setPrivileged(profile.role === 'ADMIN' || profile.role === 'TECNICO')
           setHistory(past.content)
           setOpen(current?.content ?? [])
           setMore(past.totalPages > 1 || (current?.totalPages ?? 0) > 1)
@@ -84,7 +86,7 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
       </button>
       {expanded && (canRead
         ? <IncidentConversation key={i.id} incident={i} request={request}
-          machineActive={active} revision={revision} actorId={actorId} />
+          machineActive={active} revision={revision} actorId={actorId} privileged={privileged} />
         : <div className="incident-join"><p>Incorpórate para acceder al chat y registrar tu intervención.</p>
           <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={() => void join(i.id)}>Incorporarme</button></div>)}
     </div>
@@ -114,12 +116,16 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
 
 type Request = <T>(path: string, method?: 'GET' | 'POST', body?: object) => Promise<T>
 
-function IncidentConversation({ incident, request, machineActive, revision, actorId }: {
-  incident: Incident; request: Request; machineActive: boolean; revision: number; actorId: string | null
+function IncidentConversation({ incident, request, machineActive, revision, actorId, privileged }: {
+  incident: Incident; request: Request; machineActive: boolean; revision: number; actorId: string | null; privileged: boolean
 }) {
   const [participants, setParticipants] = useState<Participant[]>([])
   const [messages, setMessages] = useState<IncidentMessage[]>([])
   const [status, setStatus] = useState(incident.status)
+  const [production, setProduction] = useState(incident.productionConfirmedAt)
+  const [productionNote, setProductionNote] = useState(incident.productionConfirmationNote)
+  const [showConfirmation, setShowConfirmation] = useState(false)
+  const [note, setNote] = useState('')
   const [closureReason, setClosureReason] = useState(incident.closureReason)
   const [messageText, setMessageText] = useState('')
   const [error, setError] = useState('')
@@ -139,7 +145,7 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
         const last = first.totalPages > 1
           ? await request<Page<IncidentMessage>>(base + '/messages?size=50&page=' + (first.totalPages - 1)) : first
         if (!cancelled) {
-          setStatus(detail.status); setClosureReason(detail.closureReason); setParticipants(people); setMessages(last.content)
+          setProduction(detail.productionConfirmedAt); setProductionNote(detail.productionConfirmationNote); setStatus(detail.status); setClosureReason(detail.closureReason); setParticipants(people); setMessages(last.content)
           setMore(first.totalPages > 1); setReady(true)
         }
       } catch (e) {
@@ -160,6 +166,23 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar la acción') }
     finally { setReady(false); setReload(v => v + 1); setBusy(false) }
   }
+  const canConfirm = ready && machineActive && !production && (
+    (status !== 'CERRADA' && (own || privileged)) ||
+    (status === 'CERRADA' && (closureReason === 'INACTIVIDAD' || closureReason === 'SIN_PARTICIPANTES'))
+  )
+  async function confirmProduction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy || !canConfirm || !note.trim()) return
+    setBusy(true); setError('')
+    try {
+      const detail = await request<Incident>(base + '/confirm-production', 'POST', { note: note.trim() })
+      setProduction(detail.productionConfirmedAt); setProductionNote(detail.productionConfirmationNote)
+      setStatus(detail.status); setClosureReason(detail.closureReason)
+      setShowConfirmation(false); setNote('')
+      window.dispatchEvent(new Event('incident-participation-changed'))
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo confirmar la reparación') }
+    finally { setBusy(false); setReload(v => v + 1) }
+  }
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (canAct && own && messageText.trim()) void action('/messages', { content: messageText.trim() }, true)
@@ -169,7 +192,7 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
     <h3>Conversación compartida</h3>
     <p className="incident-description">{incident.symptomText}</p>
     <p className="incident-current-status">ESTADO: <strong>{status.replace('_', ' ')}</strong></p>
-    {status === 'CERRADA' && (closureReason === 'INACTIVIDAD' || closureReason === 'SIN_PARTICIPANTES') && <p className="incident-note">Cerrada sin resolución confirmada. No se ha confirmado la vuelta a producción.</p>}
+    {!production && status === 'CERRADA' && (closureReason === 'INACTIVIDAD' || closureReason === 'SIN_PARTICIPANTES') && <p className="incident-note">Cerrada sin resolución confirmada. No se ha confirmado la vuelta a producción.</p>}
     {error && <p role="alert" className="incident-error">{error}</p>}
     <button className="incident-btn incident-btn--refresh" type="button" disabled={busy} onClick={() => { setError(''); setReload(v => v + 1) }}>Actualizar conversación</button>
     {!ready && <p role="status">Información pendiente de actualización.</p>}
@@ -183,6 +206,16 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
         <button className="incident-btn incident-btn--success" type="button" disabled={busy} onClick={() => void action('/participants/' + own.id + '/confirm')}>Sigo trabajando</button>
         <button className="incident-btn incident-btn--leave" type="button" disabled={busy} onClick={() => void action('/participants/' + own.id + '/leave')}>Finalizar mi participación</button>
       </>}
+    </div>}
+    {production && <div className="incident-production-confirmed"><strong>Vuelta a producción confirmada</strong><p>{new Date(production).toLocaleString('es-ES')}</p><p>{productionNote}</p></div>}
+    {canConfirm && <div className="incident-production">
+      <button className="incident-btn incident-btn--success" type="button" disabled={busy} aria-expanded={showConfirmation} onClick={() => setShowConfirmation(v => !v)}>Confirmar reparación y vuelta a producción</button>
+      {showConfirmation && <form className="incident-form" onSubmit={confirmProduction}>
+        <label htmlFor="production-note">Describe la intervención realizada</label>
+        <textarea id="production-note" required maxLength={4000} value={note} onChange={e => setNote(e.target.value)} />
+        <p>Confirma únicamente si has comprobado que la máquina puede volver a producción de forma segura. Esta acción finalizará todas las participaciones de la incidencia.</p>
+        <button className="incident-btn incident-btn--primary" disabled={busy || !note.trim()} type="submit">Confirmar vuelta a producción</button>
+      </form>}
     </div>}
     {more && <p className="incident-note">Mostrando la última página de mensajes.</p>}
     <h4 className="incident-messages-title">Mensajes de la incidencia</h4>
