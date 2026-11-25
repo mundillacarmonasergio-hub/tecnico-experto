@@ -215,4 +215,18 @@ class MachineIntegrationTest extends AbstractIntegrationTest {
         assertThat(postJson("/api/machines/" + uid + "/activate", "{}", admin).statusCode()).isEqualTo(204);
         assertThat(get("/api/machines/" + uid, operario).statusCode()).isEqualTo(200);
     }
+    @Test
+    void solo_admin_elimina_maquinas_sin_historial() throws Exception {
+        String admin = tokenFor(Role.ADMIN);
+        String operator = tokenFor(Role.OPERARIO);
+        String uid = createMachine(admin);
+        assertThat(delete("/api/machines/" + uid, operator).statusCode()).isEqualTo(403);
+        assertThat(delete("/api/machines/" + uid, admin).statusCode()).isEqualTo(204);
+        assertThat(get("/api/machines/" + uid, admin).statusCode()).isEqualTo(404);
+        String used = createMachine(admin);
+        assertThat(postJson("/api/machines/" + used + "/incidents",
+                "{\"symptomText\":\"Fallo de prueba\"}", operator).statusCode()).isEqualTo(201);
+        assertThat(delete("/api/machines/" + used, admin).statusCode()).isEqualTo(409);
+        assertThat(get("/api/machines/" + used, admin).statusCode()).isEqualTo(200);
+    }
 }
