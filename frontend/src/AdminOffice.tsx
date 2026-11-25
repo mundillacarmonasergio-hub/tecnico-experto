@@ -18,6 +18,7 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
   const [up, setUp] = useState(0)
   const [mp, setMp] = useState(0)
   const [incidentMachine, setIncidentMachine] = useState<string | null>(null)
+  const [scrollTarget, setScrollTarget] = useState<{ id: string } | null>(null)
   const [incidentPage, setIncidentPage] = useState(0)
   const [incidents, setIncidents] = useState<Page<Incident> | null>(null)
   const [searchParams] = useSearchParams()
@@ -73,6 +74,26 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
     })()
     return () => { cancelled = true }
   }, [request, tab, up, mp, revision, incidentMachine, incidentPage])
+
+  // Desplazar una sola vez por acción, tras renderizar su destino.
+  useEffect(() => {
+    if (!scrollTarget) return
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(scrollTarget.id)
+      if (!target) return
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      target.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'start' })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [scrollTarget])
+
+  function toggleMachineIncidents(uid: string) {
+    const closing = incidentMachine === uid
+    setIncidents(null)
+    setIncidentPage(0)
+    setIncidentMachine(closing ? null : uid)
+    setScrollTarget({ id: closing ? 'admin-machine-row-' + uid : 'admin-incident-section' })
+  }
 
   async function action(fn: () => Promise<void>, success: string) {
     if (busy) return
@@ -148,7 +169,7 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
         {users && users.totalPages > 1 && <div className="admin-tabs admin-pagination"><button disabled={up === 0} onClick={() => setUp(n => n - 1)}>Anterior</button><span>Página {up + 1}</span><button disabled={!users || up + 1 >= users.totalPages} onClick={() => setUp(n => n + 1)}>Siguiente</button></div>}
         </section>
       </> : <>
-        <section className="admin-section" aria-labelledby="admin-machine-form">
+        <section id="admin-machine-editor" className="admin-section admin-scroll-target" aria-labelledby="admin-machine-form">
         <h2 id="admin-machine-form">{editing ? 'Editar máquina' : 'Registrar máquina'}</h2>
         <p className="admin-description">Completa la ficha técnica. El UID identifica la máquina y su etiqueta QR.</p>
         <form className="admin-form" onSubmit={saveMachine}>
@@ -164,8 +185,8 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
         <div className="admin-section-heading"><h2 id="admin-machine-list">Inventario de maquinaria</h2>{machines && <span className="admin-count">{machines.totalElements} máquinas</span>}</div>
         <p className="admin-description">Consulta las fichas, las incidencias y las etiquetas de cada equipo.</p>
         <div className="admin-table"><table><thead><tr><th>UID</th><th>Nombre</th><th>Estado</th><th>Acciones</th></tr></thead>
-          <tbody>{machines?.content.map(m => <tr key={m.uid}><td>{m.uid}</td><td>{m.name}</td><td><span className={m.active ? 'admin-state admin-state--active' : 'admin-state admin-state--inactive'}>{m.active ? 'Activa' : 'Inactiva'}</span></td><td><div className="admin-row-actions">
-            <button disabled={busy} onClick={() => { setEditing(true); setMf({ uid: m.uid, name: m.name, model: m.model ?? '', manufacturer: m.manufacturer ?? '', location: m.location ?? '', installDate: m.installDate ?? '', lastMaintenance: m.lastMaintenance ?? '' }) }}>Editar</button>
+          <tbody>{machines?.content.map(m => <tr key={m.uid} id={'admin-machine-row-' + m.uid} className="admin-scroll-target"><td>{m.uid}</td><td>{m.name}</td><td><span className={m.active ? 'admin-state admin-state--active' : 'admin-state admin-state--inactive'}>{m.active ? 'Activa' : 'Inactiva'}</span></td><td><div className="admin-row-actions">
+            <button disabled={busy} onClick={() => { setEditing(true); setMf({ uid: m.uid, name: m.name, model: m.model ?? '', manufacturer: m.manufacturer ?? '', location: m.location ?? '', installDate: m.installDate ?? '', lastMaintenance: m.lastMaintenance ?? '' }); setScrollTarget({ id: 'admin-machine-editor' }) }}>Editar</button>
             <button className={m.active ? 'admin-deactivate' : 'admin-enable'} disabled={busy} onClick={() => {
               if (m.active && !window.confirm('¿Desactivar esta máquina?')) return
               void action(async () => { await request('/api/machines/' + encodeURIComponent(m.uid) + (m.active ? '/deactivate' : '/activate'), 'POST') }, 'Estado actualizado.')
@@ -180,9 +201,8 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
               }, 'Máquina eliminada.')
             }}>Eliminar</button>
             </div><div className="admin-row-actions admin-row-links">
-            <button type="button" aria-expanded={incidentMachine === m.uid} disabled={busy} onClick={() => {
-              setIncidents(null); setIncidentPage(0); setIncidentMachine(previous => previous === m.uid ? null : m.uid)
-            }}>Gestionar incidencias</button>
+            <button type="button" aria-expanded={incidentMachine === m.uid} aria-controls={incidentMachine === m.uid ? 'admin-incident-section' : undefined} disabled={busy}
+              onClick={() => toggleMachineIncidents(m.uid)}>{incidentMachine === m.uid ? 'Ocultar incidencias' : 'Gestionar incidencias'}</button>
             <Link to={'/machines/' + encodeURIComponent(m.uid)}>Consultar ficha</Link>
             <Link to={'/admin/machines/' + encodeURIComponent(m.uid) + '/qr'}>Generar o imprimir QR</Link>
           </div></td></tr>)}
@@ -190,8 +210,11 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
           </tbody></table></div>
         {machines && machines.totalPages > 1 && <div className="admin-tabs admin-pagination"><button disabled={mp === 0} onClick={() => setMp(n => n - 1)}>Anterior</button><span>Página {mp + 1}</span><button disabled={!machines || mp + 1 >= machines.totalPages} onClick={() => setMp(n => n + 1)}>Siguiente</button></div>}
         </section>
-        {incidentMachine && <section className="admin-section" aria-labelledby="admin-incident-list">
-          <h2 id="admin-incident-list">Incidencias · {incidentMachine}</h2>
+        {incidentMachine && <section id="admin-incident-section" className="admin-section admin-scroll-target" aria-labelledby="admin-incident-list">
+          <div className="admin-section-heading">
+            <h2 id="admin-incident-list">Incidencias · {incidentMachine}</h2>
+            <button type="button" onClick={() => toggleMachineIncidents(incidentMachine)}>Cerrar listado</button>
+          </div>
           <p className="admin-description">Elimina registros erróneos o de prueba. Las incidencias cerradas y las resoluciones confirmadas están protegidas.</p>
           <div className="admin-table"><table><thead><tr><th>Descripción</th><th>Estado</th><th>Fecha</th><th>Acciones</th></tr></thead>
             <tbody>{incidents?.content.map(i => <tr key={i.id}>
