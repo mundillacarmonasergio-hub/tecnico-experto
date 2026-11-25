@@ -23,6 +23,9 @@ public class Incident {
     @Column(name = "closed_at", columnDefinition = "timestamptz")
     private Instant closedAt;
 
+    @Column(name = "closure_reason", columnDefinition = "text")
+    private String closureReason;
+
     protected Incident() { }
     static Incident create(UUID machineId, UUID reportedBy, String symptomText) {
         Incident i = new Incident();
@@ -34,7 +37,14 @@ public class Incident {
     void changeStatus(IncidentStatus next) {
         status = next;
         closedAt = next == IncidentStatus.CERRADA ? Instant.now() : null;
+        closureReason = null;
     }
+    void closeWithoutResolution(String reason, Instant now) {
+        status = IncidentStatus.CERRADA;
+        closedAt = now;
+        closureReason = reason;
+    }
+    public String getClosureReason() { return closureReason; }
     public UUID getId() { return id; }
     public UUID getMachineId() { return machineId; }
     public UUID getReportedBy() { return reportedBy; }
