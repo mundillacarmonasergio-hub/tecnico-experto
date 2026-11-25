@@ -56,3 +56,20 @@
   .admin-navigation button { flex: 1 1 auto; }
   .admin-pagination { justify-content: center; }
 }
+
+/* Acciones compactas, separadas y alineadas dentro de las tablas. */
+.admin-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.admin-row-actions > button, .admin-table td > button { min-height: 36px; padding: .45rem .7rem; font-size: .78rem; white-space: nowrap; }
+.admin-row-actions.admin-row-links { margin-top: .75rem; padding-top: .65rem; border-top: 1px solid #334155; font-size: .78rem; column-gap: .85rem; }
+.admin-office button.admin-deactivate { background: #334155; border-color: #64748b; color: #e2e8f0; }
+.admin-office button.admin-deactivate:hover:not(:disabled) { background: #475569; }
+.admin-table button.admin-danger { background: transparent; border-color: #9f474e; color: #fca5a5; }
+.admin-table button.admin-danger:hover:not(:disabled) { background: #7f1d1d; color: #fff; }
+.admin-own-account { color: #94a3b8; font-size: .78rem; white-space: nowrap; }
+.admin-table th, .admin-table td { padding: .8rem .7rem; }
+.admin-table td { overflow-wrap: anywhere; }
+.admin-table th:last-child { min-width: 11rem; }
+@media (max-width: 620px) {
+  .admin-row-actions { gap: .55rem; }
+  .admin-table th:last-child { min-width: 9rem; }
+}
