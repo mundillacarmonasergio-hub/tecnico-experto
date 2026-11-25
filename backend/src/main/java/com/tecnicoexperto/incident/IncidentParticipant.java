@@ -20,6 +20,8 @@ public class IncidentParticipant {
     private Instant leftAt;
     @Column(name = "last_confirmation_at", columnDefinition = "timestamptz")
     private Instant lastConfirmationAt;
+    @Column(name = "reminder_due_at", nullable = false, columnDefinition = "timestamptz")
+    private Instant reminderDueAt;
     @Enumerated(EnumType.STRING)
     @Column(name = "exit_reason", columnDefinition = "text")
     private ParticipantExitReason exitReason;
@@ -31,12 +33,14 @@ public class IncidentParticipant {
         p.incidentId = Objects.requireNonNull(incidentId);
         p.userId = Objects.requireNonNull(userId);
         p.joinedAt = Objects.requireNonNull(now);
+        p.reminderDueAt = now.plusSeconds(3600);
         return p;
     }
 
     void confirm(Instant now) {
         requireActiveAndChronological(now);
         lastConfirmationAt = now;
+        reminderDueAt = now.plusSeconds(3600);
     }
 
     void leave(Instant now, ParticipantExitReason reason) {
@@ -53,6 +57,10 @@ public class IncidentParticipant {
             throw new IllegalArgumentException("Fecha de participación no válida");
         }
     }
+
+    public Instant getReminderDueAt() { return reminderDueAt; }
+    public Instant getResponseDeadline() { return reminderDueAt.plusSeconds(1800); }
+    public boolean isExpired(Instant now) { return isActive() && !now.isBefore(getResponseDeadline()); }
 
     public boolean isActive() { return leftAt == null; }
     public UUID getId() { return id; }
