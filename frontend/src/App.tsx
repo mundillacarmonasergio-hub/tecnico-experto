@@ -213,16 +213,6 @@ function Dashboard({
           <h2>Administración del sistema</h2>
           <p>Gestiona usuarios, maquinaria e incidencias desde el panel de administración.</p>
           <Link className="dashboard-admin-link" to="/admin">Acceder al panel de administración <span aria-hidden="true">→</span></Link>
-          <p className="dashboard-admin-qr-note">Genera las etiquetas QR de las máquinas.</p>
-          <Link to={`/admin/machines/${encodeURIComponent(machineUid.trim().toUpperCase())}/qr`}
-            onClick={(event) => {
-              if (!validMachineUid(machineUid.trim().toUpperCase())) {
-                event.preventDefault()
-                setMachineError('Introduce primero un código de máquina válido.')
-              }
-            }}>
-            Generar o imprimir etiqueta QR
-          </Link>
         </section>
       )}
         </>
