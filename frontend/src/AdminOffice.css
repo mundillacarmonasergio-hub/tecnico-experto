@@ -136,3 +136,35 @@
 @container admin-office (max-width: 270px) {
   .admin-responsive-table tbody tr, .admin-machine-actions { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Inventario: información a la izquierda, controles a la derecha. */
+.admin-machine-list { list-style: none; padding: 0; margin: 1.75rem 0 0; display: grid; gap: 1rem; }
+.admin-machine-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+  align-items: center; gap: 1.5rem; padding: 1.25rem;
+  background: #182233; border: 1px solid #334155; border-radius: .8rem;
+}
+.admin-machine-info { margin: 0; min-width: 0; display: grid; gap: .9rem; }
+.admin-machine-info dt, .admin-machine-action-label { color: #94a3b8; font-size: .78rem; font-weight: 600; }
+.admin-machine-info dd { margin: .3rem 0 0; color: #e2e8f0; line-height: 1.45; overflow-wrap: anywhere; }
+.admin-machine-info .admin-machine-uid { font-weight: 650; }
+.admin-machine-action-block { min-width: 0; border-left: 1px solid #334155; padding-left: 1.25rem; }
+.admin-machine-action-label { margin: 0 0 .85rem; }
+.admin-machine-card .admin-machine-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: .65rem; }
+.admin-machine-card .admin-machine-actions > button,
+.admin-machine-card .admin-machine-actions > .admin-action-link { min-height: 48px; overflow-wrap: anywhere; }
+.admin-machine-card button.admin-danger { background: transparent; border-color: #9f474e; color: #fca5a5; }
+.admin-machine-card button.admin-danger:hover:not(:disabled) { background: #7f1d1d; color: #fff; }
+.admin-machine-empty { padding: 1.25rem; text-align: center; color: #94a3b8; border: 1px solid #334155; border-radius: .75rem; }
+@container admin-office (max-width: 850px) {
+  .admin-machine-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); gap: 1rem; }
+  .admin-machine-action-block { padding-left: 1rem; }
+  .admin-machine-card .admin-machine-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container admin-office (max-width: 560px) {
+  .admin-machine-card { grid-template-columns: minmax(0, 1fr); padding: 1rem; }
+  .admin-machine-action-block { border-left: 0; padding-left: 0; border-top: 1px solid #334155; padding-top: 1rem; }
+}
+@container admin-office (max-width: 270px) {
+  .admin-machine-card .admin-machine-actions { grid-template-columns: minmax(0, 1fr); }
+}
