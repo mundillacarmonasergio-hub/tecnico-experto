@@ -7,6 +7,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.UUID;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -20,6 +25,7 @@ import com.tecnicoexperto.user.UserService;
 class IncidentIntegrationTest extends AbstractIntegrationTest {
     private static final String PASSWORD = "password-de-prueba-123";
     @Autowired UserService users;
+    @Autowired IncidentParticipantRepository participants;
 
     private String login(Role role) throws Exception {
         String name = "i" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
@@ -140,6 +146,63 @@ class IncidentIntegrationTest extends AbstractIntegrationTest {
         assertThat(postJson(base + "/participants/" + participation + "/leave", "{}", another).statusCode()).isEqualTo(200);
         assertThat(get(base + "/messages", another).statusCode()).isEqualTo(200);
         assertThat(postJson(base + "/messages", "{\"content\":\"No permitido\"}", another).statusCode()).isEqualTo(409);
+    }
+
+    private List<HttpResponse<String>> joinConcurrently(String incidentId, List<String> tokens)
+            throws Exception {
+        var client = HttpClient.newHttpClient();
+        var requests = new ArrayList<CompletableFuture<HttpResponse<String>>>();
+        for (String token : tokens) {
+            var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port
+                    + "/api/incidents/" + incidentId + "/participants/join"))
+                    .header("Authorization", "Bearer " + token)
+                    .header("Content-Type", "application/json")
+                    .timeout(Duration.ofSeconds(30))
+                    .POST(HttpRequest.BodyPublishers.ofString("{}")).build();
+            requests.add(client.sendAsync(request, HttpResponse.BodyHandlers.ofString()));
+        }
+        CompletableFuture.allOf(requests.toArray(CompletableFuture<?>[]::new))
+                .get(40, TimeUnit.SECONDS);
+        return requests.stream().map(CompletableFuture::join).toList();
+    }
+
+    @Test
+    void solicitudes_concurrentes_del_mismo_usuario_no_duplican_participacion() throws Exception {
+        String uid = createMachine(login(Role.ADMIN));
+        String owner = login(Role.OPERARIO);
+        String another = login(Role.OPERARIO);
+        String id = idFrom(postJson("/api/machines/" + uid + "/incidents",
+                "{\"symptomText\":\"Prueba de concurrencia\"}", owner).body());
+        var responses = joinConcurrently(id, java.util.Collections.nCopies(8, another));
+        assertThat(responses).hasSize(8).allSatisfy(response ->
+                assertThat(response.statusCode()).isEqualTo(200));
+        String participation = idFrom(responses.getFirst().body());
+        assertThat(responses).allSatisfy(response ->
+                assertThat(idFrom(response.body())).isEqualTo(participation));
+        var rows = participants.findByIncidentIdOrderByJoinedAtAsc(UUID.fromString(id));
+        assertThat(rows).hasSize(2);
+        assertThat(rows).allMatch(IncidentParticipant::isActive);
+        assertThat(rows).extracting(IncidentParticipant::getUserId).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void veinte_operarios_pueden_compartir_una_incidencia() throws Exception {
+        String uid = createMachine(login(Role.ADMIN));
+        String owner = login(Role.OPERARIO);
+        String id = idFrom(postJson("/api/machines/" + uid + "/incidents",
+                "{\"symptomText\":\"Intervención de veinte operarios\"}", owner).body());
+        var tokens = new ArrayList<String>();
+        for (int i = 0; i < 19; i++) tokens.add(login(Role.OPERARIO));
+        var responses = joinConcurrently(id, tokens);
+        assertThat(responses).hasSize(19).allSatisfy(response ->
+                assertThat(response.statusCode()).isEqualTo(200));
+        assertThat(responses.stream().map(response -> idFrom(response.body())).toList())
+                .doesNotHaveDuplicates();
+        var rows = participants.findByIncidentIdOrderByJoinedAtAsc(UUID.fromString(id));
+        assertThat(rows).hasSize(20);
+        assertThat(rows).allMatch(IncidentParticipant::isActive);
+        assertThat(rows).extracting(IncidentParticipant::getUserId).doesNotHaveDuplicates();
+        assertThat(participants.countByIncidentIdAndLeftAtIsNull(UUID.fromString(id))).isEqualTo(20L);
     }
 
     @Test
