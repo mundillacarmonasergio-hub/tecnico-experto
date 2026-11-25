@@ -166,6 +166,24 @@ public class IncidentService {
         return ParticipantResponse.from(p);
     }
 
+    @Transactional
+    public void delete(UUID id, UUID actorId) {
+        if (users.findById(actorId).filter(u -> u.isEnabled()
+                && u.getRole() == com.tecnicoexperto.user.Role.ADMIN).isEmpty()) {
+            throw new org.springframework.security.access.AccessDeniedException("Administrador no autorizado");
+        }
+        Incident incident = locked(id);
+        if (incident.getStatus() == IncidentStatus.CERRADA) {
+            throw new ConflictException("No se puede eliminar una incidencia cerrada");
+        }
+        try {
+            incidents.delete(incident);
+            incidents.flush();
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            throw new ConflictException("La incidencia tiene una resolución confirmada u otros datos protegidos");
+        }
+    }
+
     private IncidentParticipant ownActiveParticipation(UUID id, UUID participationId, UUID userId) {
         return participants.findByIncidentIdAndUserIdAndLeftAtIsNull(id, userId)
                 .filter(p -> p.getId().equals(participationId))
