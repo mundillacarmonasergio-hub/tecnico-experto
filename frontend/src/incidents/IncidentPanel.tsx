@@ -88,7 +88,7 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
     <button type="button" disabled={busy} onClick={() => { setError(''); setRevision(v => v + 1) }}>Actualizar incidencias</button>
     {active && <>
       <h3>Incidencias activas de la máquina</h3>
-      <p>Si la avería ya está registrada, incorpórate en lugar de crear otra.</p>
+      <p className="incident-list-intro">Si la avería ya está registrada, incorpórate en lugar de crear otra.</p>
       {open.length === 0 && <p>No hay incidencias activas en el listado.</p>}
       <div className="incident-list">{open.map(i => renderIncident(i, history.some(h => h.id === i.id)))}</div>
       <form className="incident-form" onSubmit={event => void create(event)}>
@@ -159,7 +159,8 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
 
   return <div className="incident-chat">
     <h3>Conversación compartida</h3>
-    <p>{incident.symptomText} · <strong>{status.replace('_', ' ')}</strong></p>
+    <p>{incident.symptomText}</p>
+    <p className="incident-current-status">ESTADO: <strong>{status.replace('_', ' ')}</strong></p>
     {error && <p role="alert" className="incident-error">{error}</p>}
     <button type="button" disabled={busy} onClick={() => { setError(''); setReload(v => v + 1) }}>Actualizar conversación</button>
     {!ready && <p role="status">Información pendiente de actualización.</p>}
