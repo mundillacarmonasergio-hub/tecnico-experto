@@ -35,6 +35,9 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
       if (token) response = await send(token)
     }
     if (!response.ok) {
+      if (response.status === 405 && method === 'GET' && path.startsWith('/api/users?')) {
+        throw new Error('No se puede cargar el listado de usuarios (HTTP 405). Comprueba que el backend esté actualizado y reiniciado.')
+      }
       const data = await response.json().catch(() => null)
       throw new Error(typeof data?.detail === 'string' ? data.detail : 'Error HTTP ' + response.status)
     }
@@ -91,18 +94,24 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
   }
 
   return <main className="admin-office">
-    <nav><Link to="/">← Volver al panel principal</Link></nav>
-    <h1>Back office · Administración</h1>
-    {error && <p role="alert" className="error">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
+    <nav className="admin-nav"><Link to="/">← Volver al panel principal</Link></nav>
+    <header className="admin-header">
+      <p className="admin-eyebrow">TÉCNICO EXPERTO · ÁREA DE GESTIÓN</p>
+      <h1>Administración del sistema</h1>
+      <p>Gestiona las cuentas de usuario, el inventario de maquinaria y el acceso a sus incidencias.</p>
+    </header>
+    {error && <p role="alert" className="admin-feedback admin-feedback--error">{error}</p>}
+    {notice && <p role="status" className="admin-feedback admin-feedback--success">{notice}</p>}
     {!profile ? <p>Verificando permisos…</p> : profile.role !== 'ADMIN' ? <p>Acceso reservado a administradores.</p> : <>
-      <div className="admin-tabs">
-        <button type="button" aria-pressed={tab === 'users'} onClick={() => setTab('users')}>Usuarios</button>
-        <button type="button" aria-pressed={tab === 'machines'} onClick={() => setTab('machines')}>Máquinas e incidencias</button>
-        <button type="button" onClick={() => setRevision(n => n + 1)}>Actualizar</button>
+      <div className="admin-tabs admin-navigation" aria-label="Secciones de administración">
+        <button type="button" aria-pressed={tab === 'users'} onClick={() => { setTab('users'); setError('') }}>Usuarios</button>
+        <button type="button" aria-pressed={tab === 'machines'} onClick={() => { setTab('machines'); setError('') }}>Máquinas e incidencias</button>
+        <button className="admin-refresh" type="button" onClick={() => { setError(''); setRevision(n => n + 1) }}>Actualizar</button>
       </div>
       {tab === 'users' ? <>
-        <h2>Crear cuenta</h2>
+        <section className="admin-section" aria-labelledby="admin-create-user">
+        <h2 id="admin-create-user">Crear cuenta</h2>
+        <p className="admin-description">Da de alta un operario, técnico o administrador. La contraseña debe tener al menos 12 caracteres.</p>
         <form className="admin-form" onSubmit={createUser}>
           <label>Usuario<input required pattern={"[a-zA-Z0-9._\\-]{3,50}"} value={uf.username} onChange={e => setUf({ ...uf, username: e.target.value })} /></label>
           <label>Nombre visible<input required maxLength={100} value={uf.displayName} onChange={e => setUf({ ...uf, displayName: e.target.value })} /></label>
@@ -110,38 +119,52 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
           <label>Rol<select value={uf.role} onChange={e => setUf({ ...uf, role: e.target.value as Role })}>
             <option value="OPERARIO">Operario</option><option value="TECNICO">Técnico</option><option value="ADMIN">Administrador</option>
           </select></label>
-          <button disabled={busy}>Crear usuario</button>
+          <div className="admin-form-actions"><button className="admin-primary" disabled={busy}>Crear usuario</button></div>
         </form>
-        <h2>Usuarios registrados</h2>
+        </section>
+        <section className="admin-section" aria-labelledby="admin-user-list">
+        <div className="admin-section-heading"><h2 id="admin-user-list">Usuarios registrados</h2>{users && <span className="admin-count">{users.totalElements} cuentas</span>}</div>
+        <p className="admin-description">Consulta las cuentas y controla su acceso al sistema.</p>
         <div className="admin-table"><table><thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead>
-          <tbody>{users?.content.map(u => <tr key={u.id}><td>{u.username}</td><td>{u.displayName}</td><td>{u.role}</td><td>{u.enabled ? 'Activo' : 'Desactivado'}</td><td>
-            <button disabled={busy || u.id === profile.id} onClick={() => {
+          <tbody>{users?.content.map(u => <tr key={u.id}><td>{u.username}</td><td>{u.displayName}</td><td><span className="admin-role">{u.role}</span></td><td><span className={u.enabled ? 'admin-state admin-state--active' : 'admin-state admin-state--inactive'}>{u.enabled ? 'Activo' : 'Desactivado'}</span></td><td>
+            <button className={u.enabled ? 'admin-danger' : 'admin-enable'} disabled={busy || u.id === profile.id} onClick={() => {
               if (u.enabled && !window.confirm('¿Desactivar esta cuenta?')) return
               void action(async () => { await request('/api/users/' + u.id + (u.enabled ? '/disable' : '/enable'), 'POST') }, 'Estado actualizado.')
-            }}>{u.enabled ? 'Desactivar' : 'Activar'}</button></td></tr>)}</tbody></table></div>
-        <div className="admin-tabs"><button disabled={up === 0} onClick={() => setUp(n => n - 1)}>Anterior</button><span>Página {up + 1}</span><button disabled={!users || up + 1 >= users.totalPages} onClick={() => setUp(n => n + 1)}>Siguiente</button></div>
+            }}>{u.enabled ? 'Desactivar' : 'Activar'}</button></td></tr>)}
+          {!users?.content.length && <tr><td colSpan={5} className="admin-empty">{users ? 'No hay usuarios en esta página.' : 'Listado aún no disponible.'}</td></tr>}
+          </tbody></table></div>
+        <div className="admin-tabs admin-pagination"><button disabled={up === 0} onClick={() => setUp(n => n - 1)}>Anterior</button><span>Página {up + 1}</span><button disabled={!users || up + 1 >= users.totalPages} onClick={() => setUp(n => n + 1)}>Siguiente</button></div>
+        </section>
       </> : <>
-        <h2>{editing ? 'Editar máquina' : 'Registrar máquina'}</h2>
+        <section className="admin-section" aria-labelledby="admin-machine-form">
+        <h2 id="admin-machine-form">{editing ? 'Editar máquina' : 'Registrar máquina'}</h2>
+        <p className="admin-description">Completa la ficha técnica. El UID identifica la máquina y su etiqueta QR.</p>
         <form className="admin-form" onSubmit={saveMachine}>
           <label>UID<input required pattern={"[A-Z0-9\\-]{3,32}"} disabled={editing} value={mf.uid} onChange={e => setMf({ ...mf, uid: e.target.value.toUpperCase() })} /></label>
           {(['name', 'model', 'manufacturer', 'location'] as const).map((key, i) => <label key={key}>{['Nombre', 'Modelo', 'Fabricante', 'Ubicación'][i]}<input required={key !== 'location'} maxLength={100} value={mf[key]} onChange={e => setMf({ ...mf, [key]: e.target.value })} /></label>)}
           <label>Instalación<input type="date" value={mf.installDate} onChange={e => setMf({ ...mf, installDate: e.target.value })} /></label>
           <label>Último mantenimiento<input type="date" value={mf.lastMaintenance} onChange={e => setMf({ ...mf, lastMaintenance: e.target.value })} /></label>
-          <button disabled={busy}>Guardar máquina</button>
-          {editing && <button type="button" onClick={() => { setEditing(false); setMf(emptyMachine) }}>Cancelar edición</button>}
+          <div className="admin-form-actions"><button className="admin-primary" disabled={busy}>Guardar máquina</button>
+          {editing && <button type="button" onClick={() => { setEditing(false); setMf(emptyMachine) }}>Cancelar edición</button>}</div>
         </form>
-        <h2>Inventario de maquinaria</h2>
+        </section>
+        <section className="admin-section" aria-labelledby="admin-machine-list">
+        <div className="admin-section-heading"><h2 id="admin-machine-list">Inventario de maquinaria</h2>{machines && <span className="admin-count">{machines.totalElements} máquinas</span>}</div>
+        <p className="admin-description">Consulta las fichas, las incidencias y las etiquetas de cada equipo.</p>
         <div className="admin-table"><table><thead><tr><th>UID</th><th>Nombre</th><th>Estado</th><th>Acciones</th></tr></thead>
-          <tbody>{machines?.content.map(m => <tr key={m.uid}><td>{m.uid}</td><td>{m.name}</td><td>{m.active ? 'Activa' : 'Inactiva'}</td><td className="admin-actions">
+          <tbody>{machines?.content.map(m => <tr key={m.uid}><td>{m.uid}</td><td>{m.name}</td><td><span className={m.active ? 'admin-state admin-state--active' : 'admin-state admin-state--inactive'}>{m.active ? 'Activa' : 'Inactiva'}</span></td><td className="admin-actions">
             <button disabled={busy} onClick={() => { setEditing(true); setMf({ uid: m.uid, name: m.name, model: m.model ?? '', manufacturer: m.manufacturer ?? '', location: m.location ?? '', installDate: m.installDate ?? '', lastMaintenance: m.lastMaintenance ?? '' }) }}>Editar</button>
-            <button disabled={busy} onClick={() => {
+            <button className={m.active ? 'admin-danger' : 'admin-enable'} disabled={busy} onClick={() => {
               if (m.active && !window.confirm('¿Desactivar esta máquina?')) return
               void action(async () => { await request('/api/machines/' + encodeURIComponent(m.uid) + (m.active ? '/deactivate' : '/activate'), 'POST') }, 'Estado actualizado.')
             }}>{m.active ? 'Desactivar' : 'Activar'}</button>
             <Link to={'/machines/' + encodeURIComponent(m.uid)}>Ficha e incidencias</Link>
             <Link to={'/admin/machines/' + encodeURIComponent(m.uid) + '/qr'}>QR</Link>
-          </td></tr>)}</tbody></table></div>
-        <div className="admin-tabs"><button disabled={mp === 0} onClick={() => setMp(n => n - 1)}>Anterior</button><span>Página {mp + 1}</span><button disabled={!machines || mp + 1 >= machines.totalPages} onClick={() => setMp(n => n + 1)}>Siguiente</button></div>
+          </td></tr>)}
+          {!machines?.content.length && <tr><td colSpan={4} className="admin-empty">{machines ? 'No hay máquinas en esta página.' : 'Listado aún no disponible.'}</td></tr>}
+          </tbody></table></div>
+        <div className="admin-tabs admin-pagination"><button disabled={mp === 0} onClick={() => setMp(n => n - 1)}>Anterior</button><span>Página {mp + 1}</span><button disabled={!machines || mp + 1 >= machines.totalPages} onClick={() => setMp(n => n + 1)}>Siguiente</button></div>
+        </section>
       </>}
     </>}
   </main>
