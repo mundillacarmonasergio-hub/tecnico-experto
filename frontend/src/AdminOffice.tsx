@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { Machine } from './machines/api'
-import type { Page } from './incidents/api'
+import type { Page, Incident } from './incidents/api'
 import './AdminOffice.css'
 
 type Role = 'ADMIN' | 'TECNICO' | 'OPERARIO'
@@ -17,6 +17,9 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
   const [machines, setMachines] = useState<Page<Machine> | null>(null)
   const [up, setUp] = useState(0)
   const [mp, setMp] = useState(0)
+  const [incidentMachine, setIncidentMachine] = useState<string | null>(null)
+  const [incidentPage, setIncidentPage] = useState(0)
+  const [incidents, setIncidents] = useState<Page<Incident> | null>(null)
   const [searchParams] = useSearchParams()
   const [tab, setTab] = useState<'users' | 'machines'>(() => searchParams.get('tab') === 'machines' ? 'machines' : 'users')
   const [uf, setUf] = useState(emptyUser)
@@ -59,13 +62,17 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
         } else {
           const data = await request<Page<Machine>>('/api/machines?size=20&page=' + mp)
           if (!cancelled) setMachines(data)
+          if (incidentMachine) {
+            const rows = await request<Page<Incident>>('/api/machines/' + encodeURIComponent(incidentMachine) + '/incidents?size=20&page=' + incidentPage)
+            if (!cancelled) setIncidents(rows)
+          }
         }
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Error de conexión')
       }
     })()
     return () => { cancelled = true }
-  }, [request, tab, up, mp, revision])
+  }, [request, tab, up, mp, revision, incidentMachine, incidentPage])
 
   async function action(fn: () => Promise<void>, success: string) {
     if (busy) return
@@ -131,7 +138,11 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
             <button className={u.enabled ? 'admin-danger' : 'admin-enable'} disabled={busy || u.id === profile.id} onClick={() => {
               if (u.enabled && !window.confirm('¿Desactivar esta cuenta?')) return
               void action(async () => { await request('/api/users/' + u.id + (u.enabled ? '/disable' : '/enable'), 'POST') }, 'Estado actualizado.')
-            }}>{u.enabled ? 'Desactivar' : 'Activar'}</button></td></tr>)}
+            }}>{u.enabled ? 'Desactivar' : 'Activar'}</button>
+            <button className="admin-danger" disabled={busy || u.id === profile.id} onClick={() => {
+              if (!window.confirm('¿Eliminar definitivamente al usuario ' + u.username + '? No se puede deshacer. Si tiene historial asociado, se bloqueará.')) return
+              void action(async () => { await request('/api/users/' + u.id, 'DELETE'); setUp(0) }, 'Usuario eliminado.')
+            }}>Eliminar</button></td></tr>)}
           {!users?.content.length && <tr><td colSpan={5} className="admin-empty">{users ? 'No hay usuarios en esta página.' : 'Listado aún no disponible.'}</td></tr>}
           </tbody></table></div>
         <div className="admin-tabs admin-pagination"><button disabled={up === 0} onClick={() => setUp(n => n - 1)}>Anterior</button><span>Página {up + 1}</span><button disabled={!users || up + 1 >= users.totalPages} onClick={() => setUp(n => n + 1)}>Siguiente</button></div>
@@ -159,13 +170,40 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
               if (m.active && !window.confirm('¿Desactivar esta máquina?')) return
               void action(async () => { await request('/api/machines/' + encodeURIComponent(m.uid) + (m.active ? '/deactivate' : '/activate'), 'POST') }, 'Estado actualizado.')
             }}>{m.active ? 'Desactivar' : 'Activar'}</button>
-            <Link to={'/machines/' + encodeURIComponent(m.uid)}>Ficha e incidencias</Link>
+            <button className="admin-danger" disabled={busy} onClick={() => {
+              if (!window.confirm('¿Eliminar definitivamente la máquina ' + m.uid + '? No se puede deshacer. Si tiene incidencias o documentación, se bloqueará.')) return
+              void action(async () => {
+                await request('/api/machines/' + encodeURIComponent(m.uid), 'DELETE')
+                if (incidentMachine === m.uid) { setIncidentMachine(null); setIncidents(null) }
+                if (mf.uid === m.uid) { setMf(emptyMachine); setEditing(false) }
+                setMp(0)
+              }, 'Máquina eliminada.')
+            }}>Eliminar</button>
+            <button type="button" aria-expanded={incidentMachine === m.uid} disabled={busy} onClick={() => {
+              setIncidents(null); setIncidentPage(0); setIncidentMachine(previous => previous === m.uid ? null : m.uid)
+            }}>Gestionar incidencias</button>
+            <Link to={'/machines/' + encodeURIComponent(m.uid)}>Consultar ficha</Link>
             <Link to={'/admin/machines/' + encodeURIComponent(m.uid) + '/qr'}>Generar o imprimir QR</Link>
           </td></tr>)}
           {!machines?.content.length && <tr><td colSpan={4} className="admin-empty">{machines ? 'No hay máquinas en esta página.' : 'Listado aún no disponible.'}</td></tr>}
           </tbody></table></div>
         <div className="admin-tabs admin-pagination"><button disabled={mp === 0} onClick={() => setMp(n => n - 1)}>Anterior</button><span>Página {mp + 1}</span><button disabled={!machines || mp + 1 >= machines.totalPages} onClick={() => setMp(n => n + 1)}>Siguiente</button></div>
         </section>
+        {incidentMachine && <section className="admin-section" aria-labelledby="admin-incident-list">
+          <h2 id="admin-incident-list">Incidencias · {incidentMachine}</h2>
+          <p className="admin-description">Elimina registros erróneos o de prueba. Las incidencias cerradas y las resoluciones confirmadas están protegidas.</p>
+          <div className="admin-table"><table><thead><tr><th>Descripción</th><th>Estado</th><th>Fecha</th><th>Acciones</th></tr></thead>
+            <tbody>{incidents?.content.map(i => <tr key={i.id}>
+              <td>{i.symptomText}</td><td>{i.status.replace('_', ' ')}</td><td>{new Date(i.openedAt).toLocaleString('es-ES')}</td>
+              <td><button className="admin-danger" disabled={busy || i.status === 'CERRADA'} onClick={() => {
+                if (!window.confirm('¿Eliminar definitivamente esta incidencia, sus mensajes y todas sus participaciones? Esta acción no se puede deshacer.')) return
+                void action(async () => { await request('/api/incidents/' + i.id, 'DELETE'); setIncidentPage(0) }, 'Incidencia eliminada.')
+              }}>Eliminar incidencia</button></td>
+            </tr>)}
+            {!incidents?.content.length && <tr><td colSpan={4} className="admin-empty">{incidents ? 'No hay incidencias en esta página.' : 'Listado aún no disponible.'}</td></tr>}
+            </tbody></table></div>
+          <div className="admin-tabs admin-pagination"><button disabled={incidentPage === 0} onClick={() => setIncidentPage(n => n - 1)}>Anterior</button><span>Página {incidentPage + 1}</span><button disabled={!incidents || incidentPage + 1 >= incidents.totalPages} onClick={() => setIncidentPage(n => n + 1)}>Siguiente</button></div>
+        </section>}
       </>}
     </>}
   </main>
