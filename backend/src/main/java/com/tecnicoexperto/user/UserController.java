@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -84,6 +85,17 @@ public class UserController {
         users.setEnabled(id, true);
         return ResponseEntity.noContent().build();
     }
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> delete(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        requireActiveAdmin(jwt);
+        if (id.toString().equals(jwt.getSubject())) {
+            throw new ConflictException("No puedes eliminar tu propia cuenta");
+        }
+        users.delete(id);
+        return ResponseEntity.noContent().build();
+    }
+
     private void requireActiveAdmin(Jwt jwt) {
         if (users.findById(UUID.fromString(jwt.getSubject()))
                 .filter(u -> u.isEnabled() && u.getRole() == Role.ADMIN).isEmpty()) {
