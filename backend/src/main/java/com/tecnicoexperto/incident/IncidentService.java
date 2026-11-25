@@ -1,6 +1,7 @@
 package com.tecnicoexperto.incident;
 
 import java.util.UUID;
+import java.time.Instant;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -18,6 +19,7 @@ import com.tecnicoexperto.user.UserRepository;
 @Service
 public class IncidentService {
     private final IncidentRepository incidents;
+    private final IncidentParticipantRepository participants;
     private final IncidentMessageRepository messages;
     private final MachineService machines;
     private final MachineRepository machineRepository;
@@ -26,8 +28,9 @@ public class IncidentService {
 
     IncidentService(IncidentRepository incidents, IncidentMessageRepository messages,
                     MachineService machines, MachineRepository machineRepository,
-                    UserRepository users, Environment environment) {
+                    UserRepository users, Environment environment, IncidentParticipantRepository participants) {
         this.incidents = incidents;
+        this.participants = participants;
         this.messages = messages;
         this.machines = machines;
         this.machineRepository = machineRepository;
@@ -42,6 +45,7 @@ public class IncidentService {
         checkEnabled(userId);
         UUID machineId = machine.getId();
         Incident incident = incidents.save(Incident.create(machineId, userId, symptom.trim()));
+        participants.save(IncidentParticipant.join(incident.getId(), userId, incident.getOpenedAt()));
         return IncidentResponse.from(incident, machine.getUid());
     }
 
@@ -52,7 +56,7 @@ public class IncidentService {
         var pageable = PageRequest.of(Math.max(0, page), Math.min(50, Math.max(1, size)),
                 Sort.by(Sort.Direction.DESC, "openedAt").and(Sort.by(Sort.Direction.DESC, "id")));
         Page<Incident> result = privileged ? incidents.findByMachineId(machineId, pageable)
-                : incidents.findByMachineIdAndReportedBy(machineId, userId, pageable);
+                : incidents.findVisibleToParticipant(machineId, userId, pageable);
         return result.map(i -> IncidentResponse.from(i, machine.getUid()));
     }
 
@@ -65,7 +69,9 @@ public class IncidentService {
     @Transactional
     public IncidentResponse changeStatus(UUID id, IncidentStatus status, UUID userId, boolean privileged) {
         if (!privileged) throw new org.springframework.security.access.AccessDeniedException("Solo técnicos y administradores");
-        Incident incident = authorized(id, userId, true);
+        checkEnabled(userId);
+        Incident incident = locked(id);
+        machineUid(incident.getMachineId(), true);
         if (incident.getStatus() == IncidentStatus.CERRADA && status != IncidentStatus.CERRADA) {
             throw new ConflictException("No se puede reabrir una incidencia cerrada");
         }
@@ -101,9 +107,67 @@ public class IncidentService {
         return MessageResponse.from(saved);
     }
 
+    @Transactional(readOnly = true)
+    public Page<IncidentResponse> active(String uid, UUID userId, boolean privileged, int page, int size) {
+        checkEnabled(userId);
+        Machine machine = machines.get(uid, privileged);
+        if (!machine.isActive()) throw new ConflictException("Máquina inactiva");
+        var pageable = PageRequest.of(Math.max(0, page), Math.min(50, Math.max(1, size)),
+                Sort.by(Sort.Direction.DESC, "openedAt").and(Sort.by(Sort.Direction.DESC, "id")));
+        return incidents.findByMachineIdAndStatusNot(machine.getId(), IncidentStatus.CERRADA, pageable)
+                .map(i -> IncidentResponse.from(i, machine.getUid()));
+    }
+
+    @Transactional
+    public ParticipantResponse join(UUID id, UUID userId, boolean privileged) {
+        Incident incident = activeForParticipation(id, userId, privileged);
+        IncidentParticipant p = participants.findByIncidentIdAndUserIdAndLeftAtIsNull(id, userId)
+                .orElseGet(() -> participants.save(IncidentParticipant.join(incident.getId(), userId, Instant.now())));
+        return ParticipantResponse.from(p);
+    }
+
+    @Transactional
+    public ParticipantResponse confirmParticipation(UUID id, UUID participationId, UUID userId, boolean privileged) {
+        activeForParticipation(id, userId, privileged);
+        IncidentParticipant p = ownActiveParticipation(id, participationId, userId);
+        p.confirm(Instant.now());
+        return ParticipantResponse.from(p);
+    }
+
+    @Transactional
+    public ParticipantResponse leave(UUID id, UUID participationId, UUID userId, boolean privileged) {
+        activeForParticipation(id, userId, privileged);
+        IncidentParticipant p = ownActiveParticipation(id, participationId, userId);
+        p.leave(Instant.now(), ParticipantExitReason.VOLUNTARIA);
+        return ParticipantResponse.from(p);
+    }
+
+    private IncidentParticipant ownActiveParticipation(UUID id, UUID participationId, UUID userId) {
+        return participants.findByIncidentIdAndUserIdAndLeftAtIsNull(id, userId)
+                .filter(p -> p.getId().equals(participationId))
+                .orElseThrow(() -> new NotFoundException("Participación activa no encontrada"));
+    }
+
+    private Incident locked(UUID id) {
+        return incidents.findByIdForUpdate(id)
+                .orElseThrow(() -> new NotFoundException("Incidencia no encontrada"));
+    }
+
+    private Incident activeForParticipation(UUID id, UUID userId, boolean privileged) {
+        checkEnabled(userId);
+        Incident incident = locked(id);
+        Machine machine = machineRepository.findById(incident.getMachineId())
+                .orElseThrow(() -> new NotFoundException("Incidencia no encontrada"));
+        if (!machine.isActive()) throw new NotFoundException("Incidencia no encontrada");
+        if (incident.getStatus() == IncidentStatus.CERRADA) throw new ConflictException("Incidencia cerrada");
+        return incident;
+    }
+
     private Incident authorized(UUID id, UUID userId, boolean privileged) {
         Incident incident = incidents.findById(id).orElseThrow(() -> new NotFoundException("Incidencia no encontrada"));
-        if (!privileged && !incident.getReportedBy().equals(userId)) {
+        checkEnabled(userId);
+        if (!privileged && !incident.getReportedBy().equals(userId)
+                && !participants.existsByIncidentIdAndUserId(id, userId)) {
             throw new NotFoundException("Incidencia no encontrada");
         }
         machineUid(incident.getMachineId(), privileged);
