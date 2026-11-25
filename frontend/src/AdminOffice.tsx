@@ -104,7 +104,7 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
       {tab === 'users' ? <>
         <h2>Crear cuenta</h2>
         <form className="admin-form" onSubmit={createUser}>
-          <label>Usuario<input required pattern="[a-zA-Z0-9._-]{3,50}" value={uf.username} onChange={e => setUf({ ...uf, username: e.target.value })} /></label>
+          <label>Usuario<input required pattern={"[a-zA-Z0-9._\\-]{3,50}"} value={uf.username} onChange={e => setUf({ ...uf, username: e.target.value })} /></label>
           <label>Nombre visible<input required maxLength={100} value={uf.displayName} onChange={e => setUf({ ...uf, displayName: e.target.value })} /></label>
           <label>Contraseña<input type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={uf.password} onChange={e => setUf({ ...uf, password: e.target.value })} /></label>
           <label>Rol<select value={uf.role} onChange={e => setUf({ ...uf, role: e.target.value as Role })}>
@@ -123,7 +123,7 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
       </> : <>
         <h2>{editing ? 'Editar máquina' : 'Registrar máquina'}</h2>
         <form className="admin-form" onSubmit={saveMachine}>
-          <label>UID<input required pattern="[A-Z0-9-]{3,32}" disabled={editing} value={mf.uid} onChange={e => setMf({ ...mf, uid: e.target.value.toUpperCase() })} /></label>
+          <label>UID<input required pattern={"[A-Z0-9\\-]{3,32}"} disabled={editing} value={mf.uid} onChange={e => setMf({ ...mf, uid: e.target.value.toUpperCase() })} /></label>
           {(['name', 'model', 'manufacturer', 'location'] as const).map((key, i) => <label key={key}>{['Nombre', 'Modelo', 'Fabricante', 'Ubicación'][i]}<input required={key !== 'location'} maxLength={100} value={mf[key]} onChange={e => setMf({ ...mf, [key]: e.target.value })} /></label>)}
           <label>Instalación<input type="date" value={mf.installDate} onChange={e => setMf({ ...mf, installDate: e.target.value })} /></label>
           <label>Último mantenimiento<input type="date" value={mf.lastMaintenance} onChange={e => setMf({ ...mf, lastMaintenance: e.target.value })} /></label>
