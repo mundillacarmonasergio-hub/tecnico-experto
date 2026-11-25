@@ -22,3 +22,13 @@
 .incident-people li { border: 1px solid #475569; border-radius: .5rem; padding: .65rem; overflow-wrap: anywhere; }
 .incident-people li span, .incident-messages small { color: #cbd5e1; font-size: .85rem; }
 .incident-panel button:disabled { cursor: not-allowed; opacity: .6; }
+
+.incident-entry .incident-toggle { width: 100%; position: relative; padding-right: 2.5rem; background: transparent; border: 0; }
+.incident-toggle[aria-expanded="true"] { color: #bfdbfe; }
+.incident-toggle .incident-chevron { position: absolute; right: .8rem; top: .6rem; font-size: 1.2rem; }
+.incident-join { padding: .6rem; }
+.incident-messages li { max-width: 85%; min-width: 0; }
+.incident-messages .incident-message-own { justify-self: end; background: #1e3a5f; border: 1px solid #3b82f6; }
+.incident-messages .incident-message-other { justify-self: start; border: 1px solid #475569; }
+.incident-messages .incident-message-system { justify-self: stretch; max-width: none; background: #263346; border: 1px dashed #64748b; }
+.incident-entry .incident-chat { padding: .6rem; }
