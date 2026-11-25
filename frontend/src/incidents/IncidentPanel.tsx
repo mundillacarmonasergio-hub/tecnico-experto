@@ -181,7 +181,7 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
       const isOwn = m.role === 'USER' && actorId !== null && m.authorId === actorId
       const label = m.role === 'USER' ? (isOwn ? 'Tú · ' + (m.authorDisplayName ?? 'Usuario') : m.authorDisplayName ?? 'Autor desconocido')
         : m.role === 'ASSISTANT' ? 'Asistente (simulación)' : 'Sistema'
-      return <li key={m.id} className={isOwn ? 'incident-message-own' : m.role === 'USER' ? 'incident-message-other' : 'incident-message-system'}>
+      return <li key={m.id} className={isOwn ? 'incident-message-own' : m.role === 'USER' ? (m.authorId ? 'incident-message-other' : 'incident-message-unknown') : 'incident-message-system'}>
         <strong>{label}</strong>
         <small> · {new Date(m.createdAt).toLocaleString('es-ES')}</small><p>{m.content}</p>
       </li>
