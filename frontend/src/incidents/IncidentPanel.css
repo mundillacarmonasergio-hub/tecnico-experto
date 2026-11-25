@@ -32,3 +32,6 @@
 .incident-messages .incident-message-other { justify-self: start; border: 1px solid #475569; }
 .incident-messages .incident-message-system { justify-self: stretch; max-width: none; background: #263346; border: 1px dashed #64748b; }
 .incident-entry .incident-chat { padding: .6rem; }
+
+.incident-panel .incident-list-intro { margin-bottom: 1.25rem; }
+.incident-chat .incident-current-status { margin-top: .75rem; }
