@@ -6,6 +6,9 @@ export type Incident = {
   status: IncidentStatus
   openedAt: string
   closedAt: string | null
+  productionConfirmedAt?: string | null
+  productionConfirmedBy?: string | null
+  productionConfirmationNote?: string | null
   closureReason?: 'INACTIVIDAD' | 'SIN_PARTICIPANTES' | 'RESUELTA' | null
 }
 export type IncidentMessage = {
