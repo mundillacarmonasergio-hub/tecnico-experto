@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import type { Machine } from './machines/api'
 import type { Page } from './incidents/api'
 import './AdminOffice.css'
@@ -17,7 +17,8 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
   const [machines, setMachines] = useState<Page<Machine> | null>(null)
   const [up, setUp] = useState(0)
   const [mp, setMp] = useState(0)
-  const [tab, setTab] = useState<'users' | 'machines'>('users')
+  const [searchParams] = useSearchParams()
+  const [tab, setTab] = useState<'users' | 'machines'>(() => searchParams.get('tab') === 'machines' ? 'machines' : 'users')
   const [uf, setUf] = useState(emptyUser)
   const [mf, setMf] = useState(emptyMachine)
   const [editing, setEditing] = useState(false)
@@ -159,7 +160,7 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
               void action(async () => { await request('/api/machines/' + encodeURIComponent(m.uid) + (m.active ? '/deactivate' : '/activate'), 'POST') }, 'Estado actualizado.')
             }}>{m.active ? 'Desactivar' : 'Activar'}</button>
             <Link to={'/machines/' + encodeURIComponent(m.uid)}>Ficha e incidencias</Link>
-            <Link to={'/admin/machines/' + encodeURIComponent(m.uid) + '/qr'}>QR</Link>
+            <Link to={'/admin/machines/' + encodeURIComponent(m.uid) + '/qr'}>Generar o imprimir QR</Link>
           </td></tr>)}
           {!machines?.content.length && <tr><td colSpan={4} className="admin-empty">{machines ? 'No hay máquinas en esta página.' : 'Listado aún no disponible.'}</td></tr>}
           </tbody></table></div>
