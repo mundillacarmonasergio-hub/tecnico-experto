@@ -152,10 +152,10 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
         </form>
         </section>
         <section className="admin-section" aria-labelledby="admin-user-list">
-        <div className="admin-section-heading"><h2 id="admin-user-list">Usuarios registrados</h2>{users && <span className="admin-count">{users.totalElements} cuentas</span>}</div>
+        <div className="admin-section-heading"><h2 id="admin-user-list">Usuarios registrados</h2>{users && <span className="admin-count">{users.totalElements} {users.totalElements === 1 ? 'cuenta' : 'cuentas'}</span>}</div>
         <p className="admin-description">Consulta las cuentas y controla su acceso al sistema.</p>
-        <div className="admin-table"><table><thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead>
-          <tbody>{users?.content.map(u => <tr key={u.id}><td>{u.username}</td><td>{u.displayName}</td><td><span className="admin-role">{u.role}</span></td><td><span className={u.enabled ? 'admin-state admin-state--active' : 'admin-state admin-state--inactive'}>{u.enabled ? 'Activo' : 'Desactivado'}</span></td><td>{u.id === profile.id ? <span className="admin-own-account">Tu cuenta</span> : <div className="admin-row-actions">
+        <div className="admin-table admin-responsive-table admin-users-table"><table><thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <tbody>{users?.content.map(u => <tr key={u.id}><td data-label="Usuario" className="admin-identifier"><span>{u.username}</span></td><td data-label="Nombre"><span>{u.displayName}</span></td><td data-label="Rol"><span className="admin-role">{u.role}</span></td><td data-label="Estado"><span className={u.enabled ? 'admin-state admin-state--active' : 'admin-state admin-state--inactive'}>{u.enabled ? 'Activo' : 'Desactivado'}</span></td><td data-label="Acciones" className="admin-action-cell">{u.id === profile.id ? <span className="admin-own-account">Tu cuenta</span> : <div className="admin-row-actions">
             <button className={u.enabled ? 'admin-deactivate' : 'admin-enable'} disabled={busy || u.id === profile.id} onClick={() => {
               if (u.enabled && !window.confirm('¿Desactivar esta cuenta?')) return
               void action(async () => { await request('/api/users/' + u.id + (u.enabled ? '/disable' : '/enable'), 'POST') }, 'Estado actualizado.')
@@ -182,10 +182,10 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
         </form>
         </section>
         <section className="admin-section" aria-labelledby="admin-machine-list">
-        <div className="admin-section-heading"><h2 id="admin-machine-list">Inventario de maquinaria</h2>{machines && <span className="admin-count">{machines.totalElements} máquinas</span>}</div>
+        <div className="admin-section-heading"><h2 id="admin-machine-list">Inventario de maquinaria</h2>{machines && <span className="admin-count">{machines.totalElements} {machines.totalElements === 1 ? 'máquina' : 'máquinas'}</span>}</div>
         <p className="admin-description">Consulta las fichas, las incidencias y las etiquetas de cada equipo.</p>
-        <div className="admin-table"><table><thead><tr><th>UID</th><th>Nombre</th><th>Estado</th><th>Acciones</th></tr></thead>
-          <tbody>{machines?.content.map(m => <tr key={m.uid} id={'admin-machine-row-' + m.uid} className="admin-scroll-target"><td>{m.uid}</td><td>{m.name}</td><td><span className={m.active ? 'admin-state admin-state--active' : 'admin-state admin-state--inactive'}>{m.active ? 'Activa' : 'Inactiva'}</span></td><td><div className="admin-row-actions">
+        <div className="admin-table admin-responsive-table admin-machines-table"><table><thead><tr><th>UID</th><th>Nombre</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <tbody>{machines?.content.map(m => <tr key={m.uid} id={'admin-machine-row-' + m.uid} className="admin-scroll-target"><td data-label="UID" className="admin-identifier"><span>{m.uid}</span></td><td data-label="Nombre"><span>{m.name}</span></td><td data-label="Estado"><span className={m.active ? 'admin-state admin-state--active' : 'admin-state admin-state--inactive'}>{m.active ? 'Activa' : 'Inactiva'}</span></td><td data-label="Acciones" className="admin-action-cell"><div className="admin-machine-actions">
             <button disabled={busy} onClick={() => { setEditing(true); setMf({ uid: m.uid, name: m.name, model: m.model ?? '', manufacturer: m.manufacturer ?? '', location: m.location ?? '', installDate: m.installDate ?? '', lastMaintenance: m.lastMaintenance ?? '' }); setScrollTarget({ id: 'admin-machine-editor' }) }}>Editar</button>
             <button className={m.active ? 'admin-deactivate' : 'admin-enable'} disabled={busy} onClick={() => {
               if (m.active && !window.confirm('¿Desactivar esta máquina?')) return
@@ -200,11 +200,10 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
                 setMp(0)
               }, 'Máquina eliminada.')
             }}>Eliminar</button>
-            </div><div className="admin-row-actions admin-row-links">
-            <button type="button" aria-expanded={incidentMachine === m.uid} aria-controls={incidentMachine === m.uid ? 'admin-incident-section' : undefined} disabled={busy}
+            <button className="admin-machine-tool" type="button" aria-expanded={incidentMachine === m.uid} aria-controls={incidentMachine === m.uid ? 'admin-incident-section' : undefined} disabled={busy}
               onClick={() => toggleMachineIncidents(m.uid)}>{incidentMachine === m.uid ? 'Ocultar incidencias' : 'Gestionar incidencias'}</button>
-            <Link to={'/machines/' + encodeURIComponent(m.uid)}>Consultar ficha</Link>
-            <Link to={'/admin/machines/' + encodeURIComponent(m.uid) + '/qr'}>Generar o imprimir QR</Link>
+            <Link className="admin-action-link admin-machine-tool" to={'/machines/' + encodeURIComponent(m.uid)}>Consultar ficha</Link>
+            <Link className="admin-action-link admin-machine-tool" to={'/admin/machines/' + encodeURIComponent(m.uid) + '/qr'}>Generar o imprimir QR</Link>
           </div></td></tr>)}
           {!machines?.content.length && <tr><td colSpan={4} className="admin-empty">{machines ? 'No hay máquinas en esta página.' : 'Listado aún no disponible.'}</td></tr>}
           </tbody></table></div>
@@ -216,10 +215,12 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
             <button type="button" onClick={() => toggleMachineIncidents(incidentMachine)}>Cerrar listado</button>
           </div>
           <p className="admin-description">Elimina registros erróneos o de prueba. Las incidencias cerradas y las resoluciones confirmadas están protegidas.</p>
-          <div className="admin-table"><table><thead><tr><th>Descripción</th><th>Estado</th><th>Fecha</th><th>Acciones</th></tr></thead>
+          <div className="admin-table admin-responsive-table admin-incidents-table"><table><thead><tr><th>Descripción</th><th>Estado</th><th>Fecha</th><th>Acciones</th></tr></thead>
             <tbody>{incidents?.content.map(i => <tr key={i.id}>
-              <td>{i.symptomText}</td><td>{i.status.replace('_', ' ')}</td><td>{new Date(i.openedAt).toLocaleString('es-ES')}</td>
-              <td><button className="admin-danger" disabled={busy || i.status === 'CERRADA'} onClick={() => {
+              <td data-label="Descripción" className="admin-incident-description"><span>{i.symptomText}</span></td>
+              <td data-label="Estado"><span className={'admin-state admin-incident-state admin-incident-state--' + i.status.toLowerCase()}>{i.status.replace('_', ' ')}</span></td>
+              <td data-label="Fecha"><time className="admin-date" dateTime={i.openedAt}><span>{new Date(i.openedAt).toLocaleDateString('es-ES')}</span><span>{new Date(i.openedAt).toLocaleTimeString('es-ES')}</span></time></td>
+              <td data-label="Acciones" className="admin-action-cell"><button className="admin-danger" disabled={busy || i.status === 'CERRADA'} onClick={() => {
                 if (!window.confirm('¿Eliminar definitivamente esta incidencia, sus mensajes y todas sus participaciones? Esta acción no se puede deshacer.')) return
                 void action(async () => { await request('/api/incidents/' + i.id, 'DELETE'); setIncidentPage(0) }, 'Incidencia eliminada.')
               }}>Eliminar incidencia</button></td>
