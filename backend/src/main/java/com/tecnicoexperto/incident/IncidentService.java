@@ -1,6 +1,9 @@
 package com.tecnicoexperto.incident;
 
 import java.util.UUID;
+import java.util.Map;
+import java.util.stream.Collectors;
+import com.tecnicoexperto.user.User;
 import java.time.Instant;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -51,6 +54,7 @@ public class IncidentService {
 
     @Transactional(readOnly = true)
     public Page<IncidentResponse> list(String uid, UUID userId, boolean privileged, int page, int size) {
+        checkEnabled(userId);
         Machine machine = machines.get(uid, privileged);
         UUID machineId = machine.getId();
         var pageable = PageRequest.of(Math.max(0, page), Math.min(50, Math.max(1, size)),
@@ -88,15 +92,25 @@ public class IncidentService {
         authorized(id, userId, privileged);
         var pageable = PageRequest.of(Math.max(0, page), Math.min(50, Math.max(1, size)),
                 Sort.by(Sort.Direction.ASC, "createdAt").and(Sort.by(Sort.Direction.ASC, "id")));
-        return messages.findByIncidentId(id, pageable).map(MessageResponse::from);
+        Page<IncidentMessage> result = messages.findByIncidentId(id, pageable);
+        var authorIds = result.getContent().stream().map(IncidentMessage::getAuthorId)
+                .filter(java.util.Objects::nonNull).distinct().toList();
+        Map<UUID, String> names = users.findAllById(authorIds).stream()
+                .collect(Collectors.toMap(User::getId, User::getDisplayName));
+        return result.map(m -> MessageResponse.from(m,
+                m.getAuthorId() == null ? null : names.get(m.getAuthorId())));
     }
 
     @Transactional
     public MessageResponse send(UUID id, String content, UUID userId, boolean privileged) {
         checkEnabled(userId);
-        Incident incident = authorized(id, userId, privileged);
+        Incident incident = locked(id);
+        authorized(id, userId, privileged);
         if (incident.getStatus() == IncidentStatus.CERRADA) throw new ConflictException("Incidencia cerrada");
-        IncidentMessage saved = messages.save(IncidentMessage.create(id, MessageRole.USER, content.trim()));
+        if (participants.findByIncidentIdAndUserIdAndLeftAtIsNull(id, userId).isEmpty()) {
+            throw new ConflictException("Debes incorporarte a la incidencia para escribir");
+        }
+        IncidentMessage saved = messages.save(IncidentMessage.createUser(id, userId, content.trim()));
         // Simulación aislada: NUNCA genera diagnósticos y solo puede activarse en el perfil dev.
         if (environment.matchesProfiles("dev") &&
                 environment.getProperty("app.assistant.mock-enabled", Boolean.class, false)) {
@@ -104,7 +118,7 @@ public class IncidentService {
                     "[SIMULACIÓN DE DESARROLLO] Mensaje recibido. Sin diagnóstico técnico. " +
                     "No realices maniobras basándote en esta respuesta."));
         }
-        return MessageResponse.from(saved);
+        return MessageResponse.from(saved, users.findById(userId).map(User::getDisplayName).orElse(null));
     }
 
     @Transactional(readOnly = true)
