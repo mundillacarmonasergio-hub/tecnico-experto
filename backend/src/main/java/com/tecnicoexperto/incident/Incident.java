@@ -26,6 +26,13 @@ public class Incident {
     @Column(name = "closure_reason", columnDefinition = "text")
     private String closureReason;
 
+    @Column(name = "production_confirmed_at", columnDefinition = "timestamptz")
+    private Instant productionConfirmedAt;
+    @Column(name = "production_confirmed_by")
+    private UUID productionConfirmedBy;
+    @Column(name = "production_confirmation_note", columnDefinition = "text")
+    private String productionConfirmationNote;
+
     protected Incident() { }
     static Incident create(UUID machineId, UUID reportedBy, String symptomText) {
         Incident i = new Incident();
@@ -44,6 +51,19 @@ public class Incident {
         closedAt = now;
         closureReason = reason;
     }
+    void confirmProduction(UUID actor, String note, Instant now) {
+        if (status != IncidentStatus.CERRADA) {
+            status = IncidentStatus.CERRADA;
+            closedAt = now;
+            closureReason = "RESUELTA";
+        }
+        productionConfirmedAt = now;
+        productionConfirmedBy = actor;
+        productionConfirmationNote = note;
+    }
+    public Instant getProductionConfirmedAt() { return productionConfirmedAt; }
+    public UUID getProductionConfirmedBy() { return productionConfirmedBy; }
+    public String getProductionConfirmationNote() { return productionConfirmationNote; }
     public String getClosureReason() { return closureReason; }
     public UUID getId() { return id; }
     public UUID getMachineId() { return machineId; }
