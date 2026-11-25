@@ -79,13 +79,13 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
         ? <IncidentConversation key={i.id} incident={i} request={request}
           machineActive={active} revision={revision} actorId={actorId} />
         : <div className="incident-join"><p>Incorpórate para acceder al chat y registrar tu intervención.</p>
-          <button type="button" disabled={busy} onClick={() => void join(i.id)}>Incorporarme</button></div>)}
+          <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={() => void join(i.id)}>Incorporarme</button></div>)}
     </div>
   }
   return <section className="incident-panel" aria-labelledby="incident-title">
     <h2 id="incident-title">Incidencias y asistencia</h2>
     {error && <p role="alert" className="incident-error">{error}</p>}
-    <button type="button" disabled={busy} onClick={() => { setError(''); setRevision(v => v + 1) }}>Actualizar incidencias</button>
+    <button className="incident-btn incident-btn--refresh" type="button" disabled={busy} onClick={() => { setError(''); setRevision(v => v + 1) }}>Actualizar incidencias</button>
     {active && <>
       <h3>Incidencias activas de la máquina</h3>
       <p className="incident-list-intro">Si la avería ya está registrada, incorpórate en lugar de crear otra.</p>
@@ -95,7 +95,7 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
         <label htmlFor="incident-symptom">Describir una avería diferente</label>
         <textarea id="incident-symptom" rows={3} maxLength={2000} required value={symptom}
           onChange={event => setSymptom(event.target.value)} />
-        <button type="submit" disabled={busy}>Registrar nueva incidencia</button>
+        <button className="incident-btn incident-btn--primary" type="submit" disabled={busy}>Registrar nueva incidencia</button>
       </form>
     </>}
     <h3>Otras incidencias visibles</h3>
@@ -159,23 +159,24 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
 
   return <div className="incident-chat">
     <h3>Conversación compartida</h3>
-    <p>{incident.symptomText}</p>
+    <p className="incident-description">{incident.symptomText}</p>
     <p className="incident-current-status">ESTADO: <strong>{status.replace('_', ' ')}</strong></p>
     {error && <p role="alert" className="incident-error">{error}</p>}
-    <button type="button" disabled={busy} onClick={() => { setError(''); setReload(v => v + 1) }}>Actualizar conversación</button>
+    <button className="incident-btn incident-btn--refresh" type="button" disabled={busy} onClick={() => { setError(''); setReload(v => v + 1) }}>Actualizar conversación</button>
     {!ready && <p role="status">Información pendiente de actualización.</p>}
-    <h4>Participantes activos ({participants.length})</h4>
+    <h4 className="incident-people-title">Participantes activos ({participants.length})</h4>
     <ul className="incident-people">{participants.map(p => <li key={p.id}>
       <strong>{p.displayName ?? 'Usuario'}</strong>{p.own ? ' (tú)' : ''}
       <span> Desde {new Date(p.joinedAt).toLocaleString('es-ES')}</span>
     </li>)}</ul>
     {canAct && <div className="incident-actions">
-      {!own ? <button type="button" disabled={busy} onClick={() => void action('/participants/join')}>Incorporarme</button> : <>
-        <button type="button" disabled={busy} onClick={() => void action('/participants/' + own.id + '/confirm')}>Sigo trabajando</button>
-        <button type="button" disabled={busy} onClick={() => void action('/participants/' + own.id + '/leave')}>Finalizar mi participación</button>
+      {!own ? <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={() => void action('/participants/join')}>Incorporarme</button> : <>
+        <button className="incident-btn incident-btn--success" type="button" disabled={busy} onClick={() => void action('/participants/' + own.id + '/confirm')}>Sigo trabajando</button>
+        <button className="incident-btn incident-btn--leave" type="button" disabled={busy} onClick={() => void action('/participants/' + own.id + '/leave')}>Finalizar mi participación</button>
       </>}
     </div>}
     {more && <p className="incident-note">Mostrando la última página de mensajes.</p>}
+    <h4 className="incident-messages-title">Mensajes de la incidencia</h4>
     <ol className="incident-messages">{messages.map(m => {
       const isOwn = m.role === 'USER' && actorId !== null && m.authorId === actorId
       const label = m.role === 'USER' ? (isOwn ? 'Tú · ' + (m.authorDisplayName ?? 'Usuario') : m.authorDisplayName ?? 'Autor desconocido')
@@ -190,7 +191,7 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
       <label htmlFor="incident-message">Nuevo mensaje</label>
       <textarea id="incident-message" rows={3} maxLength={8000} required value={messageText}
         onChange={event => setMessageText(event.target.value)} />
-      <button type="submit" disabled={busy}>Enviar mensaje</button>
+      <button className="incident-btn incident-btn--primary" type="submit" disabled={busy}>Enviar mensaje</button>
     </form> : <p>Modo lectura. Para escribir necesitas una participación activa en una incidencia abierta.</p>}
     <p className="incident-note">Las respuestas simuladas no son instrucciones técnicas.</p>
   </div>
