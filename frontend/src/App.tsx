@@ -22,6 +22,7 @@ import { AdminQrPage } from './machines/AdminQrPage'
 import { validMachineUid } from './machines/api'
 import { MachineOpening, MACHINE_OPENING_DURATION_MS } from './machines/MachineOpening'
 import { AdminOffice } from './AdminOffice'
+import { ParticipationReminders } from './incidents/ParticipationReminders'
 import './App.css'
 
 function Login({
@@ -355,6 +356,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      {session && !initializing && <ParticipationReminders accessToken={session.accessToken} onRefresh={renewAccess} />}
       {initializing ? (
         <main className="panel" role="status">Recuperando sesión...</main>
       ) : (
