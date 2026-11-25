@@ -115,6 +115,34 @@ class IncidentIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void chat_identifica_autores_y_exige_participacion_activa() throws Exception {
+        String uid = createMachine(login(Role.ADMIN));
+        String owner = login(Role.OPERARIO);
+        String another = login(Role.OPERARIO);
+        String id = idFrom(postJson("/api/machines/" + uid + "/incidents",
+                "{\"symptomText\":\"Fallo compartido\"}", owner).body());
+        String base = "/api/incidents/" + id;
+        var joined = postJson(base + "/participants/join", "{}", another);
+        assertThat(joined.statusCode()).isEqualTo(200);
+        String participation = idFrom(joined.body());
+        var first = postJson(base + "/messages", "{\"content\":\"Mensaje uno\"}", owner);
+        var second = postJson(base + "/messages", "{\"content\":\"Mensaje dos\"}", another);
+        assertThat(first.statusCode()).isEqualTo(201);
+        assertThat(second.statusCode()).isEqualTo(201);
+        var authorPattern = Pattern.compile("\"authorId\":\"([^\"]+)\"");
+        var a = authorPattern.matcher(first.body());
+        var b = authorPattern.matcher(second.body());
+        assertThat(a.find()).isTrue();
+        assertThat(b.find()).isTrue();
+        assertThat(a.group(1)).isNotEqualTo(b.group(1));
+        assertThat(second.body()).contains("Usuario de prueba");
+        assertThat(get(base + "/messages", owner).body()).contains("Mensaje uno", "Mensaje dos", a.group(1), b.group(1));
+        assertThat(postJson(base + "/participants/" + participation + "/leave", "{}", another).statusCode()).isEqualTo(200);
+        assertThat(get(base + "/messages", another).statusCode()).isEqualTo(200);
+        assertThat(postJson(base + "/messages", "{\"content\":\"No permitido\"}", another).statusCode()).isEqualTo(409);
+    }
+
+    @Test
     void valida_descripciones_y_exige_autenticacion() throws Exception {
         String uid = createMachine(login(Role.ADMIN));
         assertThat(postJson("/api/machines/" + uid + "/incidents",
