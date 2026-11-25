@@ -10,6 +10,7 @@ type Props = {
 }
 
 export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
+  const [actorId, setActorId] = useState<string | null>(null)
   const [history, setHistory] = useState<Incident[]>([])
   const [open, setOpen] = useState<Incident[]>([])
   const [selected, setSelected] = useState<string | null>(null)
@@ -26,9 +27,11 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
     let cancelled = false
     void (async () => {
       try {
+        const profile = await request<{ id: string }>('/api/users/me')
         const past = await request<Page<Incident>>(base + '?size=50')
         const current = active ? await request<Page<Incident>>(base + '/active?size=50') : null
         if (!cancelled) {
+          setActorId(profile.id)
           setHistory(past.content)
           setOpen(current?.content ?? [])
           setMore(past.totalPages > 1 || (current?.totalPages ?? 0) > 1)
@@ -62,7 +65,23 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
     finally { setBusy(false) }
   }
 
-  const chosen = history.find(i => i.id === selected)
+  const visibleHistory = history.filter(i => !open.some(o => o.id === i.id))
+  function renderIncident(i: Incident, canRead: boolean) {
+    const expanded = selected === i.id
+    return <div className="incident-entry" key={i.id}>
+      <button className="incident-toggle" type="button" aria-expanded={expanded}
+        disabled={busy} onClick={() => { setSelected(expanded ? null : i.id); setError('') }}>
+        <strong>{i.status.replace('_', ' ')} · {new Date(i.openedAt).toLocaleString('es-ES')}</strong>
+        <span>{i.symptomText}</span>
+        <span className="incident-chevron" aria-hidden="true">{expanded ? '▴' : '▾'}</span>
+      </button>
+      {expanded && (canRead
+        ? <IncidentConversation key={i.id} incident={i} request={request}
+          machineActive={active} revision={revision} actorId={actorId} />
+        : <div className="incident-join"><p>Incorpórate para acceder al chat y registrar tu intervención.</p>
+          <button type="button" disabled={busy} onClick={() => void join(i.id)}>Incorporarme</button></div>)}
+    </div>
+  }
   return <section className="incident-panel" aria-labelledby="incident-title">
     <h2 id="incident-title">Incidencias y asistencia</h2>
     {error && <p role="alert" className="incident-error">{error}</p>}
@@ -71,11 +90,7 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
       <h3>Incidencias activas de la máquina</h3>
       <p>Si la avería ya está registrada, incorpórate en lugar de crear otra.</p>
       {open.length === 0 && <p>No hay incidencias activas en el listado.</p>}
-      <div className="incident-list">{open.map(i => <div className="incident-entry" key={i.id}>
-        <strong>{i.status.replace('_', ' ')} · {new Date(i.openedAt).toLocaleString('es-ES')}</strong>
-        <p>{i.symptomText}</p>
-        <button type="button" disabled={busy} onClick={() => void join(i.id)}>Incorporarme / continuar</button>
-      </div>)}</div>
+      <div className="incident-list">{open.map(i => renderIncident(i, history.some(h => h.id === i.id)))}</div>
       <form className="incident-form" onSubmit={event => void create(event)}>
         <label htmlFor="incident-symptom">Describir una avería diferente</label>
         <textarea id="incident-symptom" rows={3} maxLength={2000} required value={symptom}
@@ -83,23 +98,17 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
         <button type="submit" disabled={busy}>Registrar nueva incidencia</button>
       </form>
     </>}
-    <h3>Historial de incidencias visibles</h3>
-    <div className="incident-list">{history.map(i => <button key={i.id} type="button"
-      aria-pressed={selected === i.id} disabled={busy} onClick={() => setSelected(i.id)}>
-      <strong>{i.status.replace('_', ' ')}</strong> · {new Date(i.openedAt).toLocaleString('es-ES')}
-      <span>{i.symptomText}</span>
-    </button>)}</div>
-    {history.length === 0 && <p>No hay incidencias visibles.</p>}
+    <h3>Otras incidencias visibles</h3>
+    <div className="incident-list">{visibleHistory.map(i => renderIncident(i, true))}</div>
+    {visibleHistory.length === 0 && <p>No hay otras incidencias visibles.</p>}
     {more && <p className="incident-note">Se muestran hasta 50 incidencias por listado.</p>}
-    {chosen && <IncidentConversation key={chosen.id} incident={chosen} request={request}
-      machineActive={active} revision={revision} />}
   </section>
 }
 
 type Request = <T>(path: string, method?: 'GET' | 'POST', body?: object) => Promise<T>
 
-function IncidentConversation({ incident, request, machineActive, revision }: {
-  incident: Incident; request: Request; machineActive: boolean; revision: number
+function IncidentConversation({ incident, request, machineActive, revision, actorId }: {
+  incident: Incident; request: Request; machineActive: boolean; revision: number; actorId: string | null
 }) {
   const [participants, setParticipants] = useState<Participant[]>([])
   const [messages, setMessages] = useState<IncidentMessage[]>([])
@@ -166,10 +175,15 @@ function IncidentConversation({ incident, request, machineActive, revision }: {
       </>}
     </div>}
     {more && <p className="incident-note">Mostrando la última página de mensajes.</p>}
-    <ol className="incident-messages">{messages.map(m => <li key={m.id}>
-      <strong>{m.role === 'USER' ? m.authorDisplayName ?? 'Autor desconocido' : m.role === 'ASSISTANT' ? 'Asistente (simulación)' : 'Sistema'}</strong>
-      <small> · {new Date(m.createdAt).toLocaleString('es-ES')}</small><p>{m.content}</p>
-    </li>)}</ol>
+    <ol className="incident-messages">{messages.map(m => {
+      const isOwn = m.role === 'USER' && actorId !== null && m.authorId === actorId
+      const label = m.role === 'USER' ? (isOwn ? 'Tú · ' + (m.authorDisplayName ?? 'Usuario') : m.authorDisplayName ?? 'Autor desconocido')
+        : m.role === 'ASSISTANT' ? 'Asistente (simulación)' : 'Sistema'
+      return <li key={m.id} className={isOwn ? 'incident-message-own' : m.role === 'USER' ? 'incident-message-other' : 'incident-message-system'}>
+        <strong>{label}</strong>
+        <small> · {new Date(m.createdAt).toLocaleString('es-ES')}</small><p>{m.content}</p>
+      </li>
+    })}</ol>
     {messages.length === 0 && <p>Aún no hay mensajes.</p>}
     {canAct && own ? <form className="incident-form" onSubmit={send}>
       <label htmlFor="incident-message">Nuevo mensaje</label>
