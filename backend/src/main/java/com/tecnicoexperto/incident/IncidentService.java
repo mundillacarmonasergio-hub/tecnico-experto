@@ -132,6 +132,16 @@ public class IncidentService {
                 .map(i -> IncidentResponse.from(i, machine.getUid()));
     }
 
+    @Transactional(readOnly = true)
+    public java.util.List<ParticipantView> activeParticipants(UUID id, UUID userId, boolean privileged) {
+        authorized(id, userId, privileged);
+        var rows = participants.findByIncidentIdAndLeftAtIsNullOrderByJoinedAtAsc(id);
+        var ids = rows.stream().map(IncidentParticipant::getUserId).distinct().toList();
+        Map<UUID, String> names = users.findAllById(ids).stream()
+                .collect(Collectors.toMap(User::getId, User::getDisplayName));
+        return rows.stream().map(p -> ParticipantView.from(p, names.get(p.getUserId()), userId)).toList();
+    }
+
     @Transactional
     public ParticipantResponse join(UUID id, UUID userId, boolean privileged) {
         Incident incident = activeForParticipation(id, userId, privileged);
