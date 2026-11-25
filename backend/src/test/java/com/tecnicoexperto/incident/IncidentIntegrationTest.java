@@ -86,6 +86,35 @@ class IncidentIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void participantes_comparten_incidencia_y_conservan_historial() throws Exception {
+        String uid = createMachine(login(Role.ADMIN));
+        String owner = login(Role.OPERARIO);
+        String another = login(Role.OPERARIO);
+        String id = idFrom(postJson("/api/machines/" + uid + "/incidents",
+                "{\"symptomText\":\"Fallo compartido\"}", owner).body());
+        String base = "/api/incidents/" + id + "/participants";
+        assertThat(get("/api/machines/" + uid + "/incidents/active", another).body()).contains(id);
+        assertThat(get("/api/incidents/" + id, another).statusCode()).isEqualTo(404);
+
+        var joined = postJson(base + "/join", "{}", another);
+        assertThat(joined.statusCode()).isEqualTo(200);
+        String participation = idFrom(joined.body());
+        assertThat(idFrom(postJson(base + "/join", "{}", another).body())).isEqualTo(participation);
+        assertThat(get("/api/incidents/" + id, another).statusCode()).isEqualTo(200);
+        assertThat(postJson(base + "/" + participation + "/confirm", "{}", owner).statusCode()).isEqualTo(404);
+        assertThat(postJson(base + "/" + participation + "/confirm", "{}", another).statusCode()).isEqualTo(200);
+        var left = postJson(base + "/" + participation + "/leave", "{}", another);
+        assertThat(left.statusCode()).isEqualTo(200);
+        assertThat(left.body()).contains("VOLUNTARIA");
+        assertThat(get("/api/incidents/" + id, owner).body()).contains("ABIERTA");
+
+        var rejoined = postJson(base + "/join", "{}", another);
+        assertThat(rejoined.statusCode()).isEqualTo(200);
+        assertThat(idFrom(rejoined.body())).isNotEqualTo(participation);
+        assertThat(postJson(base + "/" + participation + "/leave", "{}", another).statusCode()).isEqualTo(404);
+    }
+
+    @Test
     void valida_descripciones_y_exige_autenticacion() throws Exception {
         String uid = createMachine(login(Role.ADMIN));
         assertThat(postJson("/api/machines/" + uid + "/incidents",
