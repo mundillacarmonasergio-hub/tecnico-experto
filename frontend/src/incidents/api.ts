@@ -6,6 +6,7 @@ export type Incident = {
   status: IncidentStatus
   openedAt: string
   closedAt: string | null
+  closureReason?: 'INACTIVIDAD' | 'SIN_PARTICIPANTES' | 'RESUELTA' | null
 }
 export type IncidentMessage = {
   id: string
