@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Size;
 
 public record CreateUserRequest(
         @NotBlank @Pattern(regexp = "^[a-zA-Z0-9._-]{3,50}$") String username,
-        @NotBlank @Size(max = 100) String displayName,
+        @NotBlank @Size(min = 2, max = 100) String displayName,
         // longitud mínima (NIST), sin reglas de mayúsculas/símbolos
         @NotBlank @Size(min = 12, max = 128) String password,
         @NotNull Role role) {
