@@ -4,9 +4,9 @@ Estado: cambios de código preparados, **no certificados ni desplegados**. No ut
 
 | Medida del vídeo | Control y estado |
 |---|---|
-| 1. Autenticación sólida | JWT HS256 con expiración, emisor, cuenta activa y rol actual; refresh rotatorio. Pendiente MFA para administradores si se expone fuera de la red industrial. |
+| 1. Autenticación sólida | JWT HS256 con expiración, emisor, cuenta activa y rol actual; refresh rotatorio. MFA TOTP obligatorio en prod; enrolamiento real pendiente. |
 | 2. Claves API fuera del navegador | JWT firmado en backend; token interno solo servidor; futuras claves LLM únicamente servidor. |
-| 3. Base de datos protegida | Puerto PostgreSQL local, usuario app sin DDL, owner para Flyway. Pendiente separar privilegios de IA/ETL y validar reglas de red, TLS remoto y backups. |
+| 3. Base de datos protegida | Puerto PostgreSQL local, usuario app sin DDL, owner para Flyway. Roles de IA/ETL separados en CI; pendiente validar Mac, separar DBA/Flyway y DW, red y TLS. |
 | 4. HTTPS forzado | Plantilla Nginx redirige HTTP, TLS 1.2/1.3, HSTS; pendiente dominio, certificado y despliegue. No imponer HTTPS en localhost. |
 | 5. Contraseñas con hash | Argon2id; nunca guardar contraseñas en claro. |
 | 6. Validar en servidor | DTO Java/Jakarta, Pydantic, comprobaciones de negocio y permisos; ampliar casos límite. |
@@ -21,13 +21,13 @@ Estado: cambios de código preparados, **no certificados ni desplegados**. No ut
 | 15. Cookies seguras | HttpOnly, SameSite Strict, Secure por defecto y obligatorio con perfil prod. |
 | 16. Protección CSRF | Token CSRF obligatorio en operaciones browser con cookie; API de negocio Bearer sin cookies. |
 | 17. Enlaces que caducan | Los QR identifican máquinas, no autorizan; autenticación y rol obligatorios. Si se añaden enlaces privados de descarga/restablecimiento deben ser firmados, de corta duración y de un solo uso cuando proceda. |
-| 18. Límite de archivos | 5 MiB PDF, 100 páginas y 100000 caracteres por página; middleware cuenta bytes antes de multipart, incluido chunked. Pendiente aislamiento del parser, antivirus y cuotas de concurrencia. |
+| 18. Límite de archivos | 5 MiB PDF, 100 páginas y 100000 caracteres por página; middleware cuenta bytes antes de multipart, incluido chunked. Proceso parser separado y cuotas; aislamiento obligatorio y antivirus/CDR pendientes. |
 | 19. Precios en servidor | No hay pagos ni precios en la aplicación; no aplica. |
 | 20. Sin depuración | FastAPI debug false, docs deshabilitadas; perfil prod sin asistente simulado y sin detalle de errores. |
 | 21. Dependencias al día | Dependabot npm, Maven, pip, Compose, Actions; CI npm audit, pip-audit y OSV. OWASP manual con NVD_API_KEY. Actualizar y validar PRs; no asumir ausencia de CVEs. |
 | 22. Fuera paquetes inútiles | CI genera árbol Maven y revisión de dependencias usadas; advertencias se revisan manualmente (Spring usa reflexión). No borrar dependencias a ciegas. |
 | 23. Archivos expuestos | Nginx sirve solo dist y bloquea archivos sensibles y rutas internas; .gitignore ampliado. |
-| 24. Secretos en Git | Guard de nombres de archivos en historial; pendiente escaneo de contenido completo con Gitleaks y revisión de resultados sin publicar secretos. |
+| 24. Secretos en Git | Guard de nombres de archivos en historial; Gitleaks ejecutado con excepciones exactas de fixtures históricas. |
 | 25. Revocar claves | Pendiente actuación del propietario si existe exposición; rotar JWT, DB, token interno y futuras claves externas de forma coordinada; no cambiar a ciegas ni publicar secretos. |
 
 ## Despliegue y validación (requisito previo a producción)
@@ -67,7 +67,7 @@ Referencias: https://google.github.io/osv-scanner/supported-languages-and-lockfi
 Workflow `.github/workflows/security-deep.yml`:
 - Gitleaks 8.30.1, imagen fijada por digest, sin red durante el análisis, solo .git montado en lectura, historial alcanzable completo y hallazgos redactados al 100 %. No cubre commits irrecuperables ni archivos locales no versionados.
 - Semgrep Community Edition 1.187.0, reglas p/default, ejecución sin cuenta y métricas desactivadas, Java/Python/TS. Se usa como análisis estático disponible sin contratar Code Security. Reglas obtenidas del registro; no equivale a cobertura completa de CodeQL.
-- Trivy 0.72.0, analiza las imágenes de docker-compose.yml por referencia desde el registro para linux/amd64 y linux/arm64, sin montar el socket Docker, informa y falla por vulnerabilidades HIGH o CRITICAL (incluidas las que no tienen fix). No cubre imágenes futuras no declaradas ni el host. Se revisará cada resultado sin suprimir indiscriminadamente alertas.
+- Trivy 0.72.0, analiza las imágenes reforzadas construidas desde los Dockerfiles del proyecto para linux/amd64 y linux/arm64, sin montar el socket Docker, informa y falla por vulnerabilidades HIGH o CRITICAL (incluidas las que no tienen fix). No cubre imágenes futuras no declaradas ni el host. Se revisará cada resultado sin suprimir indiscriminadamente alertas.
 - CodeQL para Java, JS/TS, Python, preparado pero desactivado por defecto: repositorio privado, licencia no confirmada. Solo habilitar tras verificar disponibilidad en Settings > Advanced Security y definir variable de Actions ENABLE_CODEQL=true. No contratar ni cambiar visibilidad por este motivo.
 - No publicar credenciales ni logs con secretos; revocar cualquier credencial real encontrada antes de considerar limpieza de historial. No modificar historial automáticamente.
 - Estado: configuración subida, ejecución y revisión de hallazgos pendientes. Las herramientas no certifican seguridad absoluta.
@@ -92,3 +92,6 @@ V14 vincula JWT con sesión activa; cambio de contraseña y revocación propia/a
 
 ### 12.6B.9 — Copias de seguridad
 Scripts para cifrado age en streaming, restore drill aislado, verificación de integridad y ronda CI con datos sintéticos. Ver [BACKUPS.md](BACKUPS.md). No se han ejecutado copias del equipo del usuario; planificación, destino externo y recuperación operativa pendientes.
+
+### 12.6B.10 — Validación integral
+Se añade una prueba real de integración con credenciales restringidas y se consolida la evidencia CI y los bloqueos de puesta en producción en [SECURITY-VALIDATION.md](SECURITY-VALIDATION.md). Nueva prueba pendiente. No confundir validación de desarrollo con autorización de despliegue.

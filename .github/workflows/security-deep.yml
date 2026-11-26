@@ -71,6 +71,22 @@ jobs:
           exit "$status"
   trivy:
     uses: ./.github/workflows/container-candidates.yml
+  restricted-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test real services with distinct operational DB credentials
+        run: bash scripts/security-restricted-smoke.sh
   codeql:
     # Private repo: owner must confirm GitHub Code Security eligibility before enabling.
     if: vars.ENABLE_CODEQL == 'true'
