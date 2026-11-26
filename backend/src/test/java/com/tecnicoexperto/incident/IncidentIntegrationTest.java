@@ -26,6 +26,9 @@ class IncidentIntegrationTest extends AbstractIntegrationTest {
     private static final String PASSWORD = "password-de-prueba-123";
     @Autowired UserService users;
     @Autowired IncidentParticipantRepository participants;
+    @Autowired IncidentRepository incidentRepository;
+    @Autowired IncidentService service;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private String login(Role role) throws Exception {
         String name = "i" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
@@ -212,5 +215,133 @@ class IncidentIntegrationTest extends AbstractIntegrationTest {
                 "{\"symptomText\":\"prueba\"}", null).statusCode()).isEqualTo(401);
         assertThat(postJson("/api/machines/" + uid + "/incidents",
                 "{\"symptomText\":\"  \"}", login(Role.OPERARIO)).statusCode()).isEqualTo(400);
+    }
+
+    // Se adelanta exclusivamente el aviso de una participación del PostgreSQL
+    // desechable de Testcontainers; no se modifican los plazos de la aplicación.
+    private void makeReminderDue(UUID id) {
+        assertThat(jdbc.update("UPDATE incident_participants SET reminder_due_at = now() WHERE id = ? AND left_at IS NULL", id))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void avisos_progresivos_persistidos_y_visibles_solo_para_su_operario() throws Exception {
+        String owner = login(Role.OPERARIO);
+        String other = login(Role.OPERARIO);
+        String uid = createMachine(login(Role.ADMIN));
+        String id = idFrom(postJson("/api/machines/" + uid + "/incidents",
+                "{\"symptomText\":\"Recordatorios progresivos\"}", owner).body());
+        UUID incidentId = UUID.fromString(id);
+        var p = participants.findByIncidentIdOrderByJoinedAtAsc(incidentId).getFirst();
+        UUID pid = p.getId();
+        assertThat(Duration.between(p.getJoinedAt(), p.getReminderDueAt())).isEqualTo(Duration.ofMinutes(60));
+        assertThat(get("/api/incidents/reminders", owner).body()).doesNotContain(pid.toString());
+
+        String confirmPath = "/api/incidents/" + id + "/participants/" + pid + "/confirm";
+        for (long minutes : new long[]{30, 15, 15}) {
+            makeReminderDue(pid);
+            var reminder = get("/api/incidents/reminders", owner);
+            assertThat(reminder.statusCode()).isEqualTo(200);
+            assertThat(reminder.body()).contains(pid.toString(), id, uid, "Recordatorios progresivos");
+            assertThat(get("/api/incidents/reminders", other).body()).doesNotContain(pid.toString());
+            assertThat(postJson(confirmPath, "{}", owner).statusCode()).isEqualTo(200);
+            var saved = participants.findById(pid).orElseThrow();
+            assertThat(Duration.between(saved.getLastConfirmationAt(), saved.getReminderDueAt()))
+                    .isEqualTo(Duration.ofMinutes(minutes));
+            assertThat(Duration.between(saved.getReminderDueAt(), saved.getResponseDeadline()))
+                    .isEqualTo(Duration.ofMinutes(30));
+            assertThat(get("/api/incidents/reminders", owner).body()).doesNotContain(pid.toString());
+            assertThat(postJson(confirmPath, "{}", owner).statusCode()).isEqualTo(200);
+            var duplicate = participants.findById(pid).orElseThrow();
+            assertThat(duplicate.getReminderDueAt()).isEqualTo(saved.getReminderDueAt());
+            assertThat(duplicate.getLastConfirmationAt()).isEqualTo(saved.getLastConfirmationAt());
+        }
+    }
+
+    @Test
+    void inactividad_solo_cierra_incidencia_si_expira_el_ultimo_participante() throws Exception {
+        String owner = login(Role.OPERARIO);
+        String other = login(Role.OPERARIO);
+        String uid = createMachine(login(Role.ADMIN));
+        String id = idFrom(postJson("/api/machines/" + uid + "/incidents",
+                "{\"symptomText\":\"Expiración independiente\"}", owner).body());
+        UUID incidentId = UUID.fromString(id);
+        UUID first = participants.findByIncidentIdOrderByJoinedAtAsc(incidentId).getFirst().getId();
+        UUID second = UUID.fromString(idFrom(postJson("/api/incidents/" + id + "/participants/join", "{}", other).body()));
+        makeReminderDue(first);
+        var due = participants.findById(first).orElseThrow().getResponseDeadline();
+        service.expireParticipations(incidentId, due.minusSeconds(1));
+        assertThat(participants.countByIncidentIdAndLeftAtIsNull(incidentId)).isEqualTo(2);
+        service.expireParticipations(incidentId, due);
+        var expired = participants.findById(first).orElseThrow();
+        assertThat(expired.getExitReason()).isEqualTo(ParticipantExitReason.INACTIVIDAD);
+        assertThat(expired.getLeftAt()).isEqualTo(due);
+        assertThat(participants.findById(second).orElseThrow().isActive()).isTrue();
+        assertThat(incidentRepository.findById(incidentId).orElseThrow().getStatus()).isEqualTo(IncidentStatus.ABIERTA);
+        var lastDeadline = participants.findById(second).orElseThrow().getResponseDeadline();
+        service.expireParticipations(incidentId, lastDeadline);
+        var closed = incidentRepository.findById(incidentId).orElseThrow();
+        assertThat(closed.getStatus()).isEqualTo(IncidentStatus.CERRADA);
+        assertThat(closed.getClosureReason()).isEqualTo("INACTIVIDAD");
+        assertThat(closed.getProductionConfirmedAt()).isNull();
+        assertThat(participants.countByIncidentIdAndLeftAtIsNull(incidentId)).isZero();
+        service.expireParticipations(incidentId, lastDeadline.plusSeconds(15));
+        assertThat(incidentRepository.findById(incidentId).orElseThrow().getClosedAt()).isEqualTo(lastDeadline);
+        assertThat(get("/api/incidents/" + id + "/messages", owner).body()).contains("No se ha confirmado la reparación");
+    }
+
+    @Test
+    void confirmar_produccion_finaliza_todas_las_participaciones_y_bloquea_repeticion() throws Exception {
+        String owner = login(Role.OPERARIO);
+        String other = login(Role.OPERARIO);
+        String outsider = login(Role.OPERARIO);
+        String uid = createMachine(login(Role.ADMIN));
+        String id = idFrom(postJson("/api/machines/" + uid + "/incidents",
+                "{\"symptomText\":\"Reparación confirmada\"}", owner).body());
+        UUID incidentId = UUID.fromString(id);
+        var p = participants.findByIncidentIdOrderByJoinedAtAsc(incidentId).getFirst();
+        assertThat(postJson("/api/incidents/" + id + "/participants/join", "{}", other).statusCode()).isEqualTo(200);
+        makeReminderDue(p.getId());
+        String endpoint = "/api/incidents/" + id + "/confirm-production";
+        String note = "{\"note\":\"Verificación realizada en prueba\"}";
+        assertThat(postJson(endpoint, note, outsider).statusCode()).isEqualTo(404);
+        assertThat(postJson(endpoint, "{\"note\":\" \"}", owner).statusCode()).isEqualTo(400);
+        assertThat(postJson(endpoint, note, owner).statusCode()).isEqualTo(200);
+        var closed = incidentRepository.findById(incidentId).orElseThrow();
+        assertThat(closed.getStatus()).isEqualTo(IncidentStatus.CERRADA);
+        assertThat(closed.getClosureReason()).isEqualTo("RESUELTA");
+        assertThat(closed.getProductionConfirmedAt()).isEqualTo(closed.getClosedAt());
+        assertThat(closed.getProductionConfirmedBy()).isEqualTo(p.getUserId());
+        assertThat(closed.getProductionConfirmationNote()).isEqualTo("Verificación realizada en prueba");
+        assertThat(participants.findByIncidentIdOrderByJoinedAtAsc(incidentId)).hasSize(2)
+                .allSatisfy(row -> {
+                    assertThat(row.isActive()).isFalse();
+                    assertThat(row.getExitReason()).isEqualTo(ParticipantExitReason.CIERRE_INCIDENCIA);
+                });
+        assertThat(get("/api/incidents/reminders", owner).body()).doesNotContain(p.getId().toString());
+        assertThat(postJson(endpoint, note, other).statusCode()).isEqualTo(409);
+        assertThat(get("/api/incidents/" + id + "/messages", owner).body()).contains("Vuelta a producción confirmada");
+    }
+
+    @Test
+    void cierre_voluntario_no_es_reparacion_y_permite_confirmacion_posterior() throws Exception {
+        String owner = login(Role.OPERARIO);
+        String uid = createMachine(login(Role.ADMIN));
+        String id = idFrom(postJson("/api/machines/" + uid + "/incidents",
+                "{\"symptomText\":\"Cierre sin reparación\"}", owner).body());
+        UUID incidentId = UUID.fromString(id);
+        UUID pid = participants.findByIncidentIdOrderByJoinedAtAsc(incidentId).getFirst().getId();
+        assertThat(postJson("/api/incidents/" + id + "/participants/" + pid + "/leave", "{}", owner).statusCode())
+                .isEqualTo(200);
+        var closed = incidentRepository.findById(incidentId).orElseThrow();
+        assertThat(closed.getClosureReason()).isEqualTo("SIN_PARTICIPANTES");
+        assertThat(closed.getProductionConfirmedAt()).isNull();
+        assertThat(postJson("/api/incidents/" + id + "/confirm-production",
+                "{\"note\":\"Comprobación posterior\"}", owner).statusCode()).isEqualTo(200);
+        var confirmed = incidentRepository.findById(incidentId).orElseThrow();
+        assertThat(confirmed.getClosedAt()).isEqualTo(closed.getClosedAt());
+        assertThat(confirmed.getClosureReason()).isEqualTo("SIN_PARTICIPANTES");
+        assertThat(confirmed.getProductionConfirmedAt()).isAfterOrEqualTo(closed.getClosedAt());
+        assertThat(participants.findById(pid).orElseThrow().getExitReason()).isEqualTo(ParticipantExitReason.VOLUNTARIA);
     }
 }
