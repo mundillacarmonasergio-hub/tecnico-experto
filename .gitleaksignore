@@ -1,0 +1,7 @@
+# Excepciones exactas verificadas en sus commits originales:
+# tres contraseñas de usuarios creados por tests y un JWT exclusivo de Testcontainers.
+# No se permiten directorios, reglas ni futuras coincidencias de manera global.
+51daccc3bd7dc631e1f1c7ad0075105ca5707d35:backend/src/test/java/com/tecnicoexperto/machine/MachineIntegrationTest.java:generic-api-key:17
+ab4d1a10feab8e014e3abd44b89e028efcdf56a4:backend/src/test/java/com/tecnicoexperto/auth/RefreshIntegrationTest.java:generic-api-key:21
+8ae4861e83c2ad43118ab9304d86e0ab5f5dc1f8:backend/src/test/java/com/tecnicoexperto/AbstractIntegrationTest.java:generic-api-key:31
+8ae4861e83c2ad43118ab9304d86e0ab5f5dc1f8:backend/src/test/java/com/tecnicoexperto/auth/AuthIntegrationTest.java:generic-api-key:32
