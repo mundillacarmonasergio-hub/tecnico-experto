@@ -21,5 +21,14 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID> {
 
     @Query("select i from Incident i where i.machineId = :machineId and (i.reportedBy = :userId or exists (select p.id from IncidentParticipant p where p.incidentId = i.id and p.userId = :userId))")
     Page<Incident> findVisibleToParticipant(@Param("machineId") UUID machineId, @Param("userId") UUID userId, Pageable pageable);
+    @Query("""
+        select i from Incident i
+        where i.machineId = :machineId and i.status = :status
+          and i.closedAt >= :from and i.closedAt < :until
+          and (:privileged = true or i.reportedBy = :userId or exists
+              (select p.id from IncidentParticipant p where p.incidentId = i.id and p.userId = :userId))
+        """)
+    Page<Incident> findHistory(@Param("machineId") UUID machineId, @Param("status") IncidentStatus status,
+            @Param("from") java.time.Instant from, @Param("until") java.time.Instant until,
+            @Param("privileged") boolean privileged, @Param("userId") UUID userId, Pageable pageable);
 }
-
