@@ -14,6 +14,10 @@ const emptyUser = { username: '', displayName: '', password: '', role: 'OPERARIO
 export function AdminOffice({ accessToken, onRefresh }: Props) {
   const [profile, setProfile] = useState<{ id: string; role: Role } | null>(null)
   const [users, setUsers] = useState<Page<User> | null>(null)
+  const [userSearch, setUserSearch] = useState('')
+  const [userRole, setUserRole] = useState<Role | ''>('')
+  const [userEnabled, setUserEnabled] = useState<'' | 'true' | 'false'>('')
+  const userFiltersActive = Boolean(userSearch.trim() || userRole || userEnabled)
   const [machines, setMachines] = useState<Page<Machine> | null>(null)
   const [up, setUp] = useState(0)
   const [mp, setMp] = useState(0)
@@ -66,7 +70,11 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
           return
         }
         if (tab === 'users') {
-          const data = await request<Page<User>>('/api/users?size=20&page=' + up)
+          const params = new URLSearchParams({ size: '20', page: String(up) })
+          if (userSearch.trim()) params.set('search', userSearch.trim())
+          if (userRole) params.set('role', userRole)
+          if (userEnabled) params.set('enabled', userEnabled)
+          const data = await request<Page<User>>('/api/users?' + params.toString())
           if (!cancelled) {
             if (up > 0 && up >= data.totalPages) setUp(Math.max(0, data.totalPages - 1))
             else setUsers(data)
@@ -99,7 +107,7 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
       window.removeEventListener('focus', syncVisible)
       document.removeEventListener('visibilitychange', syncVisible)
     }
-  }, [request, tab, up, mp, revision, incidentMachine, incidentPage, busy])
+  }, [request, tab, up, mp, revision, incidentMachine, incidentPage, busy, userSearch, userRole, userEnabled])
 
   // Desplazar una sola vez por acción, tras renderizar su destino.
   useEffect(() => {
@@ -112,6 +120,16 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
     })
     return () => window.cancelAnimationFrame(frame)
   }, [scrollTarget])
+
+  function resetUserPage() {
+    setUp(0)
+    setUsers(null)
+  }
+
+  function clearUserFilters() {
+    setUserSearch(''); setUserRole(''); setUserEnabled('')
+    resetUserPage()
+  }
 
   function toggleMachineIncidents(uid: string) {
     const closing = incidentMachine === uid
@@ -181,6 +199,32 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
         <section className="admin-section" aria-labelledby="admin-user-list">
         <div className="admin-section-heading"><h2 id="admin-user-list">Usuarios registrados</h2>{users && <span className="admin-count">{users.totalElements} {users.totalElements === 1 ? 'cuenta' : 'cuentas'}</span>}</div>
         <p className="admin-description">Consulta las cuentas y controla su acceso al sistema.</p>
+        <div className="admin-user-filters" role="group" aria-label="Filtrar usuarios">
+          <div className="admin-user-filter-heading">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/><circle cx="8" cy="7" r="1.5" fill="#182233"/><circle cx="15" cy="12" r="1.5" fill="#182233"/></svg>
+            <strong>Filtrar usuarios</strong>
+          </div>
+          <div className="admin-user-filter-grid">
+            <label className="admin-user-filter-search">Nombre o usuario
+              <div className="admin-user-search-field">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+                <input type="search" placeholder="Buscar usuario…" maxLength={100} value={userSearch} onChange={e => { setUserSearch(e.target.value); resetUserPage() }} />
+              </div>
+            </label>
+            <label>Rol
+              <select value={userRole} onChange={e => { setUserRole(e.target.value as Role | ''); resetUserPage() }}>
+                <option value="">Todos los roles</option><option value="ADMIN">Administrador</option><option value="TECNICO">Técnico</option><option value="OPERARIO">Operario</option>
+              </select>
+            </label>
+            <label>Estado
+              <select value={userEnabled} onChange={e => { setUserEnabled(e.target.value as '' | 'true' | 'false'); resetUserPage() }}>
+                <option value="">Todos los estados</option><option value="true">Activos</option><option value="false">Desactivados</option>
+              </select>
+            </label>
+            <button type="button" className="admin-user-filter-clear" disabled={!userFiltersActive} onClick={clearUserFilters}>Limpiar filtros</button>
+          </div>
+        </div>
+        {users && <p className="admin-user-filter-summary">{users.totalElements} {users.totalElements === 1 ? 'usuario encontrado' : 'usuarios encontrados'}</p>}
         <ul className="admin-user-list" aria-label="Usuarios registrados">
           {users?.content.map(u => <li className="admin-user-row" key={u.id}>
             <div className="admin-user-identity">
@@ -202,7 +246,7 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
               }}>Eliminar</button>
             </div>}</div>
           </li>)}
-          {!users?.content.length && <li className="admin-user-empty">{users ? 'No hay usuarios en esta página.' : 'Cargando usuarios…'}</li>}
+          {!users?.content.length && <li className="admin-user-empty">{users ? (userFiltersActive ? 'No hay usuarios que coincidan con los filtros.' : 'No hay usuarios en esta página.') : 'Cargando usuarios…'}</li>}
         </ul>
         {users && users.totalPages > 1 && <div className="admin-tabs admin-pagination"><button disabled={up === 0} onClick={() => setUp(n => n - 1)}>Anterior</button><span>Página {up + 1}</span><button disabled={!users || up + 1 >= users.totalPages} onClick={() => setUp(n => n + 1)}>Siguiente</button></div>}
         </section>
