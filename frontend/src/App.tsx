@@ -23,6 +23,7 @@ import { validMachineUid } from './machines/api'
 import { MachineOpening, MACHINE_OPENING_DURATION_MS } from './machines/MachineOpening'
 import { AdminOffice } from './AdminOffice'
 import { ParticipationReminders } from './incidents/ParticipationReminders'
+import { SplashScreen } from './SplashScreen'
 import './App.css'
 
 function Login({
@@ -243,6 +244,8 @@ function RequireSession({ session, children }: { session: Session | null; childr
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [initializing, setInitializing] = useState(true)
+  const [showSplash, setShowSplash] = useState(true)
+  const finishSplash = useCallback(() => setShowSplash(false), [])
   const [notice, setNotice] = useState('')
   const [logoutError, setLogoutError] = useState('')
   const [loggingOut, setLoggingOut] = useState(false)
@@ -356,8 +359,10 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      {session && !initializing && <ParticipationReminders accessToken={session.accessToken} onRefresh={renewAccess} />}
-      {initializing ? (
+      {session && !initializing && !showSplash && <ParticipationReminders accessToken={session.accessToken} onRefresh={renewAccess} />}
+      {showSplash ? (
+        <SplashScreen onFinish={finishSplash} />
+      ) : initializing ? (
         <main className="panel" role="status">Recuperando sesión...</main>
       ) : (
         <Routes>
