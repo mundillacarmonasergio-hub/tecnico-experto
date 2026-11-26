@@ -124,8 +124,30 @@ export function makeAsciiFrame(ms,cols,rows,reduced=false){
  if(ms>=DISSOLVE_END)return [];
  const petals=ms<PETAL_END?flowerFrame(ms,cols,rows,reduced):[];
  if(ms<DISSOLVE_START)return petals;
- // El núcleo se dibuja primero: los pétalos que aún quedan lo ocultan.
- return coreFrame(ms,cols,rows,reduced).concat(petals);
+ const core=coreFrame(ms,cols,rows,reduced);
+ if(!petals.length||!core.length)return core.concat(petals);
+ // Los glifos ASCII son transparentes alrededor de sus trazos.
+ // Dibujar una capa encima no basta: ocultamos las celdas del núcleo
+ // cubiertas por la silueta de cada pétalo, incluso durante su desvanecimiento.
+ const spans=new Map();
+ const occupied=new Uint8Array(cols*rows);
+ for(const p of petals){
+  occupied[p.row*cols+p.col]=1;
+  const key=p.petal*rows+p.row;
+  const span=spans.get(key);
+  if(span){span[0]=Math.min(span[0],p.col);span[1]=Math.max(span[1],p.col);}
+  else spans.set(key,[p.col,p.col]);
+ }
+ // Cerrar pequeños huecos de muestreo dentro de un mismo pétalo.
+ for(const [key,[left,right]] of spans){
+  const row=key%rows;
+  occupied.fill(1,row*cols+left,row*cols+right+1);
+ }
+ const exposed=core.filter(p=>{
+  const col=Math.round(p.col),row=Math.round(p.row);
+  return col<0||col>=cols||row<0||row>=rows||!occupied[row*cols+col];
+ });
+ return exposed.concat(petals);
 }
 
  // El núcleo se revela al separarse los pétalos y conserva su propia geometría.
