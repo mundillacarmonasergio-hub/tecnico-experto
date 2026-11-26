@@ -107,3 +107,12 @@
 .incident-production-dialog-actions button { width: 100%; white-space: normal; }
 .incident-panel button.incident-production-dialog-cancel { background: transparent; border-color: #64748b; color: #cbd5e1; }
 .incident-panel button.incident-production-dialog-cancel:hover:not(:disabled) { background: #28364e; }
+
+/* Controles de intervención al pie de la conversación. */
+.incident-chat-controls { margin-top: 1.5rem; border-top: 1px solid #475569; padding-top: 1rem; }
+.incident-downtime { padding: 1rem; border: 1px solid #475569; border-radius: .75rem; background: #182233; }
+.incident-downtime h4 { margin: 0 0 .65rem; }
+.incident-downtime p { color: #cbd5e1; margin: .55rem 0; }
+.incident-downtime-clock { font-variant-numeric: tabular-nums; font-size: clamp(1.5rem, 5vw, 2.2rem); font-weight: 650; color: #fca5a5; }
+.incident-downtime-clock--ended { color: #bbf7d0; }
+.incident-downtime > button { margin-top: .6rem; }
