@@ -230,3 +230,13 @@
 @container admin-office (max-width: 350px) {
   .admin-user-filter-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Validación de alta de cuenta sin texto introductorio redundante. */
+.admin-create-user-form { margin-top: 1.15rem; align-items: start; }
+.admin-password-field { display: grid; gap: .55rem; min-width: 0; }
+.admin-password-field input[aria-invalid="true"] { border-color: #f87171; }
+.admin-password-field input[aria-invalid="true"]:focus { outline-color: #f87171; }
+.admin-password-field .admin-password-error,
+.admin-password-field .admin-password-valid { font-size: .78rem; line-height: 1.45; margin: 0; }
+.admin-password-error { color: #fca5a5; }
+.admin-password-valid { color: #86efac; }
