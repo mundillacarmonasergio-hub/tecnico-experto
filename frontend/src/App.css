@@ -84,25 +84,14 @@
   font-size: .77rem;
   line-height: 1.3;
 }
-.dashboard-session::before {
-  content: '';
-  width: .48rem;
-  height: .48rem;
-  flex: none;
-  border-radius: 50%;
-  background: #94a3b8;
-}
 .dashboard-session--verified {
   border-color: #3b7563;
   color: #bbf7d0;
 }
-.dashboard-session--verified::before { background: #4ade80; }
 .dashboard-session--unavailable {
   border-color: #b45353;
   color: #fecaca;
 }
-.dashboard-session--unavailable::before { background: #f87171; }
-
 /* Separar las herramientas administrativas del trabajo habitual y la sesión. */
 .panel .dashboard-admin { margin-top: 2.75rem; padding-top: 1.75rem; border-top: 1px solid #475569; gap: 1rem; }
 .dashboard-admin h2 { color: #f8fafc; margin: 0; }
