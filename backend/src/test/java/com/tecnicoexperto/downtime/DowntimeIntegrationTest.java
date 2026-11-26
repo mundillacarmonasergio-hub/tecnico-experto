@@ -150,4 +150,36 @@ class DowntimeIntegrationTest extends AbstractIntegrationTest {
                 .statusCode()).isEqualTo(200);
         assertThat(downtimes.findById(UUID.fromString(stopId)).orElseThrow().getEndedAt()).isNotNull();
     }
+
+    @Test
+    void historial_cuenta_parada_fisica_una_vez_y_filtra_por_inicio() throws Exception {
+        String admin = login(Role.ADMIN);
+        String worker = login(Role.OPERARIO);
+        String uid = machine(admin);
+        String machineBase = "/api/machines/" + uid;
+        String first = incidentId(postJson(machineBase + "/incidents",
+                "{\"symptomText\":\"Fallo de prueba A\",\"productionStopped\":true}", worker).body());
+        String second = incidentId(postJson(machineBase + "/incidents",
+                "{\"symptomText\":\"Fallo de prueba B\",\"productionStopped\":true}", worker).body());
+        String stopId = incidentId(get(machineBase + "/downtimes/active", admin).body());
+        String history = machineBase + "/downtimes/history";
+        var active = get(history, admin);
+        assertThat(active.statusCode()).isEqualTo(200);
+        assertThat(active.body()).contains("\"totalElements\":1", stopId, first, second, "\"endedAt\":null");
+        assertThat(get(history, worker).statusCode()).isEqualTo(403);
+        assertThat(get(history, null).statusCode()).isEqualTo(401);
+        assertThat(postJson("/api/incidents/" + first + "/confirm-production",
+                "{\"note\":\"Producción comprobada\"}", worker).statusCode()).isEqualTo(200);
+        var closed = downtimes.findById(UUID.fromString(stopId)).orElseThrow();
+        assertThat(closed.getEndedAt()).isNotNull();
+        long seconds = java.time.Duration.between(closed.getStartedAt(), closed.getEndedAt()).getSeconds();
+        var row = get(history, admin);
+        assertThat(row.body()).contains("\"totalElements\":1", "\"durationSeconds\":" + seconds,
+                first, second, "Producción comprobada", "Prueba parada");
+        String day = closed.getStartedAt().atZone(java.time.ZoneId.of("Europe/Madrid")).toLocalDate().toString();
+        assertThat(get(history + "?from=" + day + "&to=" + day, admin).body()).contains(stopId);
+        String tomorrow = java.time.LocalDate.parse(day).plusDays(1).toString();
+        assertThat(get(history + "?from=" + tomorrow, admin).body()).contains("\"totalElements\":0");
+        assertThat(get(history + "?from=" + tomorrow + "&to=" + day, admin).statusCode()).isEqualTo(400);
+    }
 }
