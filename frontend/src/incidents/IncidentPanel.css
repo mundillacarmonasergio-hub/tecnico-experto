@@ -161,3 +161,22 @@
   .incident-messenger .incident-bubble { max-width: 90%; }
   .incident-messenger-composer { gap: .45rem; padding: .6rem; }
 }
+
+/* Alta de incidencia: acción independiente de los listados existentes. */
+.incident-create-card { margin: 1.5rem 0 0; padding: 1.15rem; border: 1px solid #5b7499; border-radius: .85rem; background: #182233; }
+.incident-create-heading { display: flex; align-items: center; gap: .85rem; }
+.incident-create-icon { flex: 0 0 42px; width: 42px; height: 42px; display: grid; place-items: center; border-radius: .7rem; background: #28364e; border: 1px solid #5b7499; color: #dbeafe; }
+.incident-create-icon svg { width: 24px; height: 24px; }
+.incident-create-card .incident-create-heading h3 { margin: 0; font-size: 1.15rem; line-height: 1.4; }
+.incident-create-heading p { margin: .25rem 0 0; color: #b6c5d7; font-size: .85rem; line-height: 1.5; }
+.incident-panel .incident-create-form { margin-top: 1.15rem; gap: .7rem; }
+.incident-create-form label { font-weight: 600; font-size: .9rem; color: #e2e8f0; }
+.incident-panel .incident-create-form textarea { min-height: 5.5rem; resize: vertical; border-color: #64748b; }
+.incident-create-form textarea::placeholder { color: #94a3b8; }
+.incident-create-form textarea:focus { outline: 2px solid #7895ba; outline-offset: 1px; }
+.incident-panel .incident-create-submit { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }
+.incident-create-submit svg { width: 19px; height: 19px; flex: 0 0 19px; }
+@media (max-width: 540px) {
+  .incident-create-card { padding: .9rem; }
+  .incident-panel .incident-create-submit { width: 100%; }
+}
