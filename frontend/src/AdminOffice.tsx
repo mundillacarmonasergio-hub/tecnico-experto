@@ -182,9 +182,7 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
   return <main className="admin-office">
     <nav className="admin-nav"><Link to="/">← Volver al panel principal</Link></nav>
     <header className="admin-header">
-      <p className="admin-eyebrow">TÉCNICO EXPERTO · ÁREA DE GESTIÓN</p>
       <h1>Administración del sistema</h1>
-      <p>Gestiona las cuentas de usuario, el inventario de maquinaria y el acceso a sus incidencias.</p>
     </header>
     {error && <p role="alert" className="admin-feedback admin-feedback--error">{error}</p>}
     {syncError && <p role="status" className="admin-feedback admin-feedback--error">No se pudo sincronizar: {syncError}. Se volverá a intentar automáticamente.</p>}
