@@ -83,7 +83,28 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public org.springframework.data.domain.Page<User> list(int page, int size) {
-        return users.findAll(org.springframework.data.domain.PageRequest.of(
+        return list(page, size, null, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<User> list(int page, int size, String search, Role role, Boolean enabled) {
+        String term = search == null ? "" : search.strip().toLowerCase(Locale.ROOT);
+        if (term.length() > 100) {
+            throw new com.tecnicoexperto.common.error.BadRequestException("La búsqueda admite hasta 100 caracteres");
+        }
+        // Tratar los comodines SQL como texto literal.
+        String pattern = "%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        org.springframework.data.jpa.domain.Specification<User> filters = (root, query, cb) -> {
+            var predicates = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
+            if (!term.isEmpty()) {
+                predicates.add(cb.or(cb.like(cb.lower(root.<String>get("username")), pattern, '!'),
+                        cb.like(cb.lower(root.<String>get("displayName")), pattern, '!')));
+            }
+            if (role != null) predicates.add(cb.equal(root.get("role"), role));
+            if (enabled != null) predicates.add(cb.equal(root.get("enabled"), enabled));
+            return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        };
+        return users.findAll(filters, org.springframework.data.domain.PageRequest.of(
                 Math.max(0, page), Math.min(50, Math.max(1, size)),
                 org.springframework.data.domain.Sort.by("username")));
     }
