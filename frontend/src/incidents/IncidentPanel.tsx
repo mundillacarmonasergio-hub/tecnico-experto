@@ -31,9 +31,11 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
     let cancelled = false
     void (async () => {
       try {
-        const profile = await request<{ id: string; role: string }>('/api/users/me')
-        const past = await request<Page<Incident>>(base + '?size=50')
-        const current = active ? await request<Page<Incident>>(base + '/active?size=50') : null
+        const [profile, past, current] = await Promise.all([
+          request<{ id: string; role: string }>('/api/users/me'),
+          request<Page<Incident>>(base + '?size=50'),
+          active ? request<Page<Incident>>(base + '/active?size=50') : Promise.resolve(null),
+        ])
         if (!cancelled) {
           setActorId(profile.id)
           setPrivileged(profile.role === 'ADMIN' || profile.role === 'TECNICO')
@@ -75,11 +77,19 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
   useEffect(() => {
     const refresh = () => setRevision(v => v + 1)
     window.addEventListener('incident-participation-changed', refresh)
-    const timer = window.setInterval(refresh, 15000)
-    return () => { window.removeEventListener('incident-participation-changed', refresh); window.clearInterval(timer) }
+    const onVisible = () => { if (!document.hidden) refresh() }
+    const timer = window.setInterval(onVisible, 5000)
+    window.addEventListener('focus', onVisible)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener('incident-participation-changed', refresh)
+      window.removeEventListener('focus', onVisible)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.clearInterval(timer)
+    }
   }, [])
 
-  const visibleHistory = history.filter(i => !open.some(o => o.id === i.id))
+  const visibleHistory = history.filter(i => i.status === 'CERRADA' || !active)
   function renderIncident(i: Incident, canRead: boolean) {
     const expanded = selected === i.id
     return <div className="incident-entry" key={i.id}>
@@ -97,15 +107,9 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
           <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={() => void join(i.id)}>Incorporarme</button></div>)}
     </div>
   }
-  return <section className="incident-panel" aria-labelledby="incident-title">
-    <h2 id="incident-title">Incidencias y asistencia</h2>
+  return <section className="incident-panel" aria-label="Incidencias y asistencia">
     {error && <p role="alert" className="incident-error">{error}</p>}
-    <button className="incident-btn incident-btn--refresh" type="button" disabled={busy} onClick={() => { setError(''); setRevision(v => v + 1) }}>Actualizar incidencias</button>
     {active && <>
-      <h3>Incidencias activas de la máquina</h3>
-      <p className="incident-list-intro">Si la avería ya está registrada, incorpórate en lugar de crear otra.</p>
-      {open.length === 0 && <p>No hay incidencias activas en el listado.</p>}
-      <div className="incident-list">{open.map(i => renderIncident(i, history.some(h => h.id === i.id)))}</div>
       <section className="incident-create-card" aria-labelledby="incident-create-title">
         <div className="incident-create-heading">
           <div className="incident-create-icon" aria-hidden="true">
@@ -127,10 +131,14 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
           </button>
         </form>
       </section>
+      <h3>Incidencias activas de la máquina</h3>
+      <p className="incident-list-intro">Si la avería ya está registrada, incorpórate en lugar de crear otra.</p>
+      {open.length === 0 && <p>No hay incidencias activas en el listado.</p>}
+      <div className="incident-list">{open.map(i => renderIncident(i, history.some(h => h.id === i.id)))}</div>
     </>}
-    <h3>Otras incidencias visibles</h3>
+    <h3>Historial de incidencias</h3>
     <div className="incident-list">{visibleHistory.map(i => renderIncident(i, true))}</div>
-    {visibleHistory.length === 0 && <p>No hay otras incidencias visibles.</p>}
+    {visibleHistory.length === 0 && <p>No hay incidencias cerradas en tu historial.</p>}
     {more && <p className="incident-note">Se muestran hasta 50 incidencias por listado.</p>}
   </section>
 }
@@ -239,6 +247,7 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
     try {
       await request(base + path, 'POST', body)
       if (sent) { followMessages.current = true; setMessageText('') }
+      if (path.startsWith('/participants/')) window.dispatchEvent(new Event('incident-participation-changed'))
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar la acción') }
     finally { sending.current = false; setReady(false); setReload(v => v + 1); setBusy(false) }
   }
