@@ -1,0 +1,11 @@
+.downtime-panel { margin: 1.5rem 0; border-top: 1px solid #475569; padding-top: 1rem; }
+.downtime-panel h2 { margin: 0 0 .75rem; }
+.downtime-btn { background: #28364e; color: #fff; border: 1px solid #5b7499; border-radius: .5rem; padding: .65rem .85rem; font: inherit; cursor: pointer; }
+.downtime-btn--start { background: #7f1d1d; border-color: #ef4444; }
+.downtime-btn:disabled { opacity: .6; cursor: not-allowed; }
+.downtime-active { margin: .75rem 0; padding: .9rem; border: 1px solid #ef4444; border-radius: .5rem; background: #3f1d25; color: #fee2e2; overflow-wrap: anywhere; }
+.downtime-active p { margin: .4rem 0 0; }
+.downtime-form { display: grid; gap: .65rem; margin-top: .85rem; }
+.downtime-form input, .downtime-form textarea { box-sizing: border-box; width: 100%; padding: .65rem; border: 1px solid #64748b; border-radius: .5rem; background: #111827; color: #f8fafc; font: inherit; color-scheme: dark; }
+.downtime-form p { margin: 0; font-size: .9rem; }
+.downtime-error { color: #fca5a5; }
