@@ -1,12 +1,14 @@
 // Motor ASCII determinista; coordenadas y opacidad por carácter.
-export const DURATION = 13500;
+export const DURATION = 14100;
 export const DISSOLVE_START = 7600;
-export const DISSOLVE_END = 11700;
+export const DISSOLVE_END = 12300;
 export const GLYPHS = " .:-=+*#%@";
 export const COLORS = ["#190913","#45132d","#6c2043","#a83b69","#d15b92","#e97eaf","#f49cc5","#ffb9d9","#ffdbec","#fff1f8"];
 export const CORE_COLORS = ["#241504","#523008","#84500c","#b67b15","#dca32a","#f3c34a","#ffdc74","#ffeda8","#fff5c9","#fffbe5"];
-const PETAL_END = 10100;
-const CORE_START = 10450;
+const PETAL_END = 10800;
+const CORE_START = 11050;
+const PETAL_ORDER = [0,2,4,1,3,5,7,9,6,8,10,12,11,13,14,16,15];
+const petalGeometry = [];
 function clamp(n){return Math.max(0,Math.min(1,n))}
 function ease(n){const t=clamp(n);return t*t*(3-2*t)}
 function hash(n){n=Math.imul(n^0x9e3779b9,0x85ebca6b);n=Math.imul(n^(n>>>13),0xc2b2ae35);return ((n^(n>>>16))>>>0)/4294967296}
@@ -23,6 +25,8 @@ function makeSurface(){
   const ring=rings[k];
   for(let p=0;p<ring.n;p++){
    const base=p*Math.PI*2/ring.n+ring.offset,ca=Math.cos(base),sa=Math.sin(base);
+   const id=petalGeometry.length;
+   petalGeometry.push({x:ca*ring.r*.56,y:sa*ring.r*.56,z:ring.h+.18});
    for(let a=0;a<=52;a++){
     const u=a/52, envelope=Math.sin(Math.PI*u)**.54;
     for(let b=0;b<=34;b++){
@@ -42,7 +46,7 @@ function makeSurface(){
      const bx=budRadius*Math.cos(budAngle);
      const by=budRadius*Math.sin(budAngle);
      const bz=-.72+(1.45-k*.09)*u+.065*k+.08*v*v*Math.sin(Math.PI*u);
-     points.push({x:r*ca-w*sa,y:r*sa+w*ca,z,bx,by,bz,light,u,k,a,cosLight:Math.cos(angle-.8),sinLight:Math.sin(angle-.8)});
+     points.push({x:r*ca-w*sa,y:r*sa+w*ca,z,bx,by,bz,light,u,k,a,id,cosLight:Math.cos(angle-.8),sinLight:Math.sin(angle-.8)});
     }
    }
   }
@@ -53,6 +57,8 @@ const surface = makeSurface();
 function flowerFrame(ms,cols,rows,reduced=false){
  const depth=new Float32Array(cols*rows);depth.fill(-Infinity);
  const shade=new Uint8Array(cols*rows);
+ const owners=new Int8Array(cols*rows);owners.fill(-1);
+ const alphas=new Float32Array(cols*rows);
  const t=Math.max(0,ms);
  const grow=ease((t-100)/1750);
  const opening=ease((t-2050)/3300);
@@ -64,56 +70,62 @@ function flowerFrame(ms,cols,rows,reduced=false){
  const c=Math.cos(rotation),s=Math.sin(rotation),ct=Math.cos(tilt),st=Math.sin(tilt);
  const unfold=[0,1,2,3].map(k=>ease((t-2050-k*260)/2450));
  const aspect=.56;
+ const departing=t>=DISSOLVE_START;
+ // Cada pétalo recibe su propio instante, giro y trayectoria.
+ const flights=departing?petalGeometry.map((g,id)=>{
+  const order=PETAL_ORDER.indexOf(id);
+  const q=clamp((t-DISSOLVE_START-order*115)/1360);
+  const drift=q*(.28+.72*q);
+  const noise=hash(id+721);
+  const x=g.x*c-g.y*s,y=g.x*s+g.y*c;
+  const d=y*st+g.z*ct, pr=4/(4-d);
+  const px=(cols-1)/2+x*scale*pr;
+  const py=(rows-1)/2+(y*ct-g.z*st)*scale*pr*aspect;
+  const angle=(noise-.5)*1.35*q;
+  return {q,px,py,cos:Math.cos(angle),sin:Math.sin(angle),
+   dx:cols*drift*(.60+.24*noise)*(reduced?.74:1),
+   dy:-rows*drift*(.46+.30*hash(id+821))*(reduced?.74:1),
+   alpha:1-ease((q-.40)/.60)};
+ }):null;
  for(const p of surface){
+  const flight=flights?.[p.id];
+  if(flight&&flight.alpha<=.015)continue;
   const o=unfold[p.k];
   const xx=p.bx+(p.x-p.bx)*o;
   const yy=p.by+(p.y-p.by)*o;
   const x=xx*c-yy*s,y=xx*s+yy*c;
   const z=p.bz+(p.z-p.bz)*o;
   const d=y*st+z*ct, perspective=4/(4-d);
-  const col=Math.round((cols-1)/2+x*scale*perspective);
-  const row=Math.round((rows-1)/2+(y*ct-z*st)*scale*perspective*aspect);
+  let px=(cols-1)/2+x*scale*perspective;
+  let py=(rows-1)/2+(y*ct-z*st)*scale*perspective*aspect;
+  if(flight&&flight.q>0){
+   const dx=px-flight.px,dy=(py-flight.py)/aspect;
+   px=flight.px+dx*flight.cos-dy*flight.sin+flight.dx;
+   py=flight.py+(dx*flight.sin+dy*flight.cos)*aspect+flight.dy;
+  }
+  const col=Math.round(px),row=Math.round(py);
   if(col<0||row<0||col>=cols||row>=rows)continue;
   const idx=row*cols+col;
   if(d<=depth[idx])continue;
   depth[idx]=d;
   const light=clamp(p.light+.13*(p.cosLight*c-p.sinLight*s)+.06*d);
   shade[idx]=1+Math.round(light*(GLYPHS.length-2));
+  owners[idx]=p.id;
+  alphas[idx]=flight?.alpha??1;
  }
- return shade;
-}
-let dissolveCache=null;
-export function makeAsciiFrame(ms,cols,rows,reduced=false){
- if(ms<DISSOLVE_START){
-  const shade=flowerFrame(ms,cols,rows,reduced);
-  return Array.from(shade,(level,i)=>level?{col:i%cols,row:Math.floor(i/cols),level,alpha:1}:null).filter(Boolean);
- }
- const progress=clamp((ms-DISSOLVE_START)/(PETAL_END-DISSOLVE_START));
- if(ms>=DISSOLVE_END)return [];
- // Solo se calcula una vez la silueta de partida de la disolución.
- if(!dissolveCache||dissolveCache.cols!==cols||dissolveCache.rows!==rows||dissolveCache.reduced!==reduced){
-  dissolveCache={cols,rows,reduced,frozen:flowerFrame(DISSOLVE_START,cols,rows,reduced)};
- }
- const frozen=dissolveCache.frozen;
- const rotation=(ms-DISSOLVE_START)*(reduced?.00020:.00035);
- const c=Math.cos(rotation),s=Math.sin(rotation);
  const cells=[];
- for(let i=0;i<frozen.length;i++){
-  if(!frozen[i]||progress>=1)continue;
-  const col=i%cols,row=Math.floor(i/cols);
-  const noise=hash(i+17);
-  const front=.62*(col/Math.max(1,cols-1))+.38*noise;
-  const start=.34*front;
-  const local=clamp((progress-start)/Math.max(.1,1-start));
-  const vanish=ease(local/(.78+.22*noise));
-  const alpha=(1-vanish)*(1-.12*progress);
-  if(alpha<=.015)continue;
-  const drift=local*local*(reduced?.55:1);
-  // Continuar la rotación durante la dispersión, sin congelar el fotograma.
-  const x=col-(cols-1)/2,y=(row-(rows-1)/2)/.56;
-  cells.push({col:(cols-1)/2+x*c-y*s+drift*cols*(.12+.36*noise),row:(rows-1)/2+(x*s+y*c)*.56-drift*rows*(.06+.38*hash(i+9000)),level:Math.max(1,Math.round(frozen[i]*(1-.6*local))),alpha});
+ for(let i=0;i<shade.length;i++){
+  if(!shade[i])continue;
+  cells.push({col:i%cols,row:Math.floor(i/cols),level:shade[i],alpha:alphas[i],petal:owners[i]});
  }
- return cells.concat(coreFrame(ms,cols,rows,reduced));
+ return cells;
+}
+export function makeAsciiFrame(ms,cols,rows,reduced=false){
+ if(ms>=DISSOLVE_END)return [];
+ const petals=ms<PETAL_END?flowerFrame(ms,cols,rows,reduced):[];
+ if(ms<DISSOLVE_START)return petals;
+ // El núcleo se dibuja primero: los pétalos que aún quedan lo ocultan.
+ return coreFrame(ms,cols,rows,reduced).concat(petals);
 }
 
  // El núcleo se revela al separarse los pétalos y conserva su propia geometría.
@@ -128,18 +140,21 @@ function coreFrame(ms,cols,rows,reduced){
  const c=Math.cos(turn),s=Math.sin(turn);
  const cells=[];
  const cx=(cols-1)/2,cy=(rows-1)/2-scale*.04;
+ // Sombreado de esfera: borde oscuro, centro iluminado y textura
+ // giratoria sutil. Se calcula por celda para evitar un disco plano.
  const grid=new Map();
- for(let i=0;i<1100;i++){
-  const angle=i*2.399963229728653;
-  const q=Math.sqrt((i+.5)/1100);
-  const r=radius*q*(.93+.07*Math.cos(angle*5));
-  const x=r*Math.cos(angle),y=r*Math.sin(angle);
-  const col=Math.round(cx+x*c-y*s);
-  const row=Math.round(cy+(x*s+y*c)*.56);
-  if(col<0||col>=cols||row<0||row>=rows)continue;
-  const level=Math.min(9,Math.max(3,Math.round(5+2*(1-q)+2*Math.cos(angle+turn)*q)));
-  const key=row*cols+col;
-  if(!grid.has(key)||grid.get(key)<level)grid.set(key,level);
+ for(let row=Math.max(0,Math.floor(cy-radius*.56));row<=Math.min(rows-1,Math.ceil(cy+radius*.56));row++){
+  for(let col=Math.max(0,Math.floor(cx-radius));col<=Math.min(cols-1,Math.ceil(cx+radius));col++){
+   const x=(col-cx)/radius,y=(row-cy)/(radius*.56);
+   const q=Math.hypot(x,y);
+   if(q>1)continue;
+   const z=Math.sqrt(Math.max(0,1-q*q));
+   const radial=Math.pow(z,.85);
+   const lighting=clamp(.82*z-.28*x-.24*y);
+   const texture=.25*Math.cos(15*(x*c+y*s))+ .20*Math.sin(19*(y*c-x*s));
+   const level=Math.max(1,Math.min(9,Math.round(1+5.5*radial+2*lighting+texture)));
+   grid.set(row*cols+col,level);
+  }
  }
  for(const [key,level] of grid){
   const col=key%cols,row=Math.floor(key/cols),noise=hash(key+7921);
@@ -149,7 +164,7 @@ function coreFrame(ms,cols,rows,reduced){
   const drift=local*local*(reduced?.55:1);
   const dx=col-cx,dy=(row-cy)/.56;
   const length=Math.hypot(dx,dy)||1;
-  cells.push({col:col+dx/length*radius*drift*2+drift*cols*.10,row:row+dy/length*radius*.56*drift*2-drift*rows*.15,level:Math.max(2,Math.round(level*(1-.35*local))),alpha,core:true});
+  cells.push({col:col+dx/length*radius*drift*2+drift*cols*.10,row:row+dy/length*radius*.56*drift*2-drift*rows*.15,level:Math.max(1,Math.round(level*(1-.35*local))),alpha,core:true});
  }
  return cells;
 }
