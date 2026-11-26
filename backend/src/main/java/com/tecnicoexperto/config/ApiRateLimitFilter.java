@@ -15,8 +15,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 final class ApiRateLimitFilter extends OncePerRequestFilter {
     private static final long WINDOW_MS = 60_000;
     private static final int MAX_KEYS = 10_000;
-    private static final int AUTH_LIMIT = 120;
-    private static final int API_LIMIT = 2400;
+    private final int authLimit;
+    private final int apiLimit;
+
+    ApiRateLimitFilter() { this(120, 2400); }
+    ApiRateLimitFilter(int authLimit, int apiLimit) {
+        if (authLimit < 1 || apiLimit < 1) throw new IllegalArgumentException("Invalid API limits");
+        this.authLimit = authLimit;
+        this.apiLimit = apiLimit;
+    }
     private final Map<String, Window> windows = new HashMap<>();
 
     private record Window(long expiresAt, int count) {}
@@ -46,7 +53,7 @@ final class ApiRateLimitFilter extends OncePerRequestFilter {
         }
         boolean auth = path.startsWith("/api/auth/");
         String ip = request.getRemoteAddr();
-        if (!allow((auth ? "auth:" : "api:") + ip, auth ? AUTH_LIMIT : API_LIMIT, System.currentTimeMillis())) {
+        if (!allow((auth ? "auth:" : "api:") + ip, auth ? authLimit : apiLimit, System.currentTimeMillis())) {
             // Do not log credentials, tokens, request body or attacker-controlled headers.
             response.setStatus(429);
             response.setHeader("Retry-After", "60");
