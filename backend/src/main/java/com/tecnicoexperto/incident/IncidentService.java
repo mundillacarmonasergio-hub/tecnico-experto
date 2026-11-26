@@ -231,15 +231,42 @@ public class IncidentService {
         if (p.isExpired(now)) throw new ConflictException("El plazo de confirmación ha terminado.");
     }
 
+    @Transactional(readOnly = true)
+    public java.util.Optional<com.tecnicoexperto.downtime.DowntimeResponse> linkedDowntime(UUID id, UUID userId, boolean privileged) {
+        Incident incident = authorized(id, userId, privileged);
+        return downtimeService.linked(id, machineUid(incident.getMachineId(), privileged));
+    }
+
+    @Transactional
+    public com.tecnicoexperto.downtime.DowntimeResponse registerDowntime(UUID id, UUID userId, boolean privileged) {
+        checkEnabled(userId);
+        // Orden uniforme de bloqueo: máquina, después incidencia.
+        Machine machine = machineRepository.findByIncidentIdForUpdate(id)
+                .filter(Machine::isActive)
+                .orElseThrow(() -> new NotFoundException("Incidencia no encontrada"));
+        Incident incident = locked(id);
+        authorized(id, userId, privileged);
+        if (incident.getStatus() == IncidentStatus.CERRADA) throw new ConflictException("Incidencia cerrada");
+        if (!privileged) {
+            var own = participants.findByIncidentIdAndUserIdAndLeftAtIsNull(id, userId)
+                    .orElseThrow(() -> new ConflictException("Debes incorporarte para registrar una parada"));
+            requireNotExpired(own, Instant.now());
+        }
+        return downtimeService.linkNewIncident(machine, id, userId, incident.getSymptomText());
+    }
+
     @Transactional
     public IncidentResponse confirmProduction(UUID id, UUID userId, String note) {
         User actor = users.findById(userId).filter(User::isEnabled)
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Usuario deshabilitado"));
         boolean privileged = actor.getRole() == com.tecnicoexperto.user.Role.ADMIN
                 || actor.getRole() == com.tecnicoexperto.user.Role.TECNICO;
+        Machine machine = machineRepository.findByIncidentIdForUpdate(id)
+                .filter(Machine::isActive)
+                .orElseThrow(() -> new NotFoundException("Incidencia no encontrada"));
         Incident incident = locked(id);
         authorized(id, userId, privileged);
-        String uid = machineUid(incident.getMachineId(), false);
+        String uid = machine.getUid();
         if (incident.getProductionConfirmedAt() != null) {
             throw new ConflictException("La vuelta a producción ya está confirmada");
         }
@@ -260,6 +287,7 @@ public class IncidentService {
             if (p.isExpired(now)) p.leave(p.getResponseDeadline(), ParticipantExitReason.INACTIVIDAD);
             else p.leave(now, ParticipantExitReason.CIERRE_INCIDENCIA);
         }
+        downtimeService.finishLinked(id, userId, now, note.trim());
         incident.confirmProduction(userId, note.trim(), now);
         messages.save(IncidentMessage.create(id, MessageRole.SYSTEM,
                 "Vuelta a producción confirmada por " + actor.getDisplayName() + ". Intervención: " + note.trim()));
