@@ -7,6 +7,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import jakarta.validation.Valid;
 
 @RestController
@@ -30,6 +33,20 @@ public class AuthController {
     @PostMapping("/refresh")
     public LoginResponse refresh(@Valid @RequestBody RefreshRequest request) {
         return LoginResponse.from(auth.refresh(request.refreshToken()));
+    }
+
+    @PostMapping("/password")
+    public ResponseEntity<Void> changePassword(@Valid @RequestBody PasswordChangeRequest request,
+            @AuthenticationPrincipal Jwt jwt, HttpServletRequest http) {
+        auth.changePassword(UUID.fromString(jwt.getSubject()), UUID.fromString(jwt.getClaimAsString("sid")),
+                request, http.getRemoteAddr());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/revoke-all")
+    public ResponseEntity<Void> revokeAll(@AuthenticationPrincipal Jwt jwt) {
+        auth.revokeAll(UUID.fromString(jwt.getSubject()));
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/logout")

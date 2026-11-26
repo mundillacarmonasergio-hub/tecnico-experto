@@ -58,7 +58,7 @@ public class UserService {
     /** Activa o desactiva un usuario. Al desactivarlo se cierran sus sesiones. */
     @Transactional
     public void setEnabled(UUID id, boolean enabled) {
-        User user = users.findById(id).orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
+        User user = users.findLockedById(id).orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
         if (enabled) {
             user.enable();
         } else {
@@ -72,7 +72,7 @@ public class UserService {
 
     @Transactional
     public void delete(UUID id) {
-        User user = users.findById(id).orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
+        User user = users.findLockedById(id).orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
         if (user.getRole() == Role.ADMIN && user.isEnabled()) {
             throw new ConflictException("Desactiva primero la otra cuenta de administrador");
         }

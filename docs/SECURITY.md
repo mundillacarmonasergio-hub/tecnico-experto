@@ -86,3 +86,6 @@ Implementación TOTP, cifrado de secretos, versionado de sesiones, alta/reset lo
 
 ### 12.6B.7 — Protección documental
 Analizador PDF separado y acotado, rechazo de contenido activo, controles de concurrencia y pruebas. Ver [PDF-SECURITY.md](PDF-SECURITY.md), incluyendo límites y requisitos antes de producción. CI pendiente.
+
+### 12.6B.8 — Revocación y rotación
+V14 vincula JWT con sesión activa; cambio de contraseña y revocación propia/administrativa, script de emergencia y procedimiento de rotación. Ver [CREDENTIAL-ROTATION.md](CREDENTIAL-ROTATION.md). Validación pendiente.

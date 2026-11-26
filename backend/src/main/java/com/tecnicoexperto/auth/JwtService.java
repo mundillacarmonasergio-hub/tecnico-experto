@@ -35,9 +35,7 @@ public class JwtService {
         this.clock = clock;
     }
 
-    public IssuedToken issue(User user) { return issue(user, null); }
-
-    public IssuedToken issue(User user, UUID mfaVersion) {
+    public IssuedToken issue(User user, UUID mfaVersion, UUID familyId) {
         Instant now = clock.instant();
         JwtClaimsSet.Builder builder = JwtClaimsSet.builder()
                 .issuer(properties.issuer())
@@ -45,7 +43,8 @@ public class JwtService {
                 .expiresAt(now.plus(properties.accessTtl()))
                 .subject(user.getId().toString())
                 .id(UUID.randomUUID().toString())
-                .claim("role", user.getRole().name());
+                .claim("role", user.getRole().name())
+                .claim("sid", familyId.toString());
         if (mfaVersion != null) builder.claim("mfa_version", mfaVersion.toString());
         JwtClaimsSet claims = builder.build();
 

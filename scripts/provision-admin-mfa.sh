@@ -38,6 +38,7 @@ if ! {
   cat <<'SQL'
 \set ON_ERROR_STOP on
 BEGIN;
+SELECT id FROM users WHERE id=:'mfa_user'::uuid AND enabled AND role='ADMIN' FOR UPDATE;
 INSERT INTO admin_mfa(user_id,version,encrypted_secret,last_used_step)
 SELECT id, :'mfa_version'::uuid, :'mfa_cipher', :'mfa_step'::bigint
 FROM users WHERE id=:'mfa_user'::uuid AND enabled AND role='ADMIN'

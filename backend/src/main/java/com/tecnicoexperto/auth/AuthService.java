@@ -7,6 +7,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import com.tecnicoexperto.common.error.BadRequestException;
 
 import com.tecnicoexperto.common.error.AuthenticationFailedException;
 import com.tecnicoexperto.common.error.TooManyAttemptsException;
@@ -24,18 +27,20 @@ public class AuthService {
     private final RefreshTokenService refreshTokens;
     private final LoginThrottle throttle;
     private final AdminMfaService mfa;
+    private final JdbcTemplate jdbc;
 
     // hash de mentira para gastar el mismo tiempo cuando el usuario no existe
     private final String dummyHash;
 
     AuthService(UserService users, PasswordEncoder encoder, JwtService jwt,
-                RefreshTokenService refreshTokens, LoginThrottle throttle, AdminMfaService mfa) {
+                RefreshTokenService refreshTokens, LoginThrottle throttle, AdminMfaService mfa, JdbcTemplate jdbc) {
         this.users = users;
         this.encoder = encoder;
         this.jwt = jwt;
         this.refreshTokens = refreshTokens;
         this.throttle = throttle;
         this.mfa = mfa;
+        this.jdbc = jdbc;
         this.dummyHash = encoder.encode(UUID.randomUUID().toString());
     }
 
@@ -76,8 +81,13 @@ public class AuthService {
         throttle.recordSuccess(username);
         log.info("login correcto, usuario={}", user.getId());
 
-        JwtService.IssuedToken access = jwt.issue(user, proof);
-        String refresh = refreshTokens.startSession(user.getId(), proof);
+        var session = refreshTokens.startSession(user, proof);
+        if (!mfa.accepts(user, proof)) {
+            refreshTokens.revokeSession(session.refreshToken());
+            throw new AuthenticationFailedException();
+        }
+        JwtService.IssuedToken access = jwt.issue(user, proof, session.familyId());
+        String refresh = session.refreshToken();
         com.tecnicoexperto.audit.AuditContext.identify(user.getId());
         return new AuthTokens(access.value(), access.expiresInSeconds(), refresh);
     }
@@ -93,9 +103,39 @@ public class AuthService {
 
         User user = users.findById(rotation.get().userId()).orElseThrow(AuthenticationFailedException::new);
         if (!mfa.accepts(user, rotation.get().mfaVersion())) throw new AuthenticationFailedException();
-        JwtService.IssuedToken access = jwt.issue(user, rotation.get().mfaVersion());
+        JwtService.IssuedToken access = jwt.issue(user, rotation.get().mfaVersion(), rotation.get().familyId());
         com.tecnicoexperto.audit.AuditContext.identify(user.getId());
         return new AuthTokens(access.value(), access.expiresInSeconds(), rotation.get().newToken());
+    }
+
+    @Transactional
+    public void changePassword(UUID userId, UUID familyId, PasswordChangeRequest request, String ip) {
+        if (jdbc.queryForList("SELECT id FROM public.users WHERE id=? FOR UPDATE", UUID.class, userId).isEmpty()
+                || !refreshTokens.isActive(userId, familyId)) throw new AuthenticationFailedException();
+        User user = users.findById(userId).filter(User::isEnabled).orElseThrow(AuthenticationFailedException::new);
+        var blocked = throttle.blockedFor(user.getUsername(), ip);
+        if (blocked.isPresent()) throw new TooManyAttemptsException(blocked.get());
+        if (!encoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throttle.recordFailure(user.getUsername(), ip);
+            throw new AuthenticationFailedException();
+        }
+        if (encoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new BadRequestException("La contraseña nueva debe ser diferente");
+        }
+        try {
+            mfa.verifyLogin(user, request.otp());
+        } catch (AuthenticationFailedException ex) {
+            throttle.recordFailure(user.getUsername(), ip);
+            throw ex;
+        }
+        String encoded = encoder.encode(request.newPassword());
+        jdbc.update("UPDATE public.users SET password_hash=? WHERE id=?", encoded, userId);
+        refreshTokens.revokeAllForUser(userId);
+        throttle.recordSuccess(user.getUsername());
+    }
+
+    public void revokeAll(UUID userId) {
+        refreshTokens.revokeAllForUser(userId);
     }
 
     public void logout(String presentedRefreshToken) {

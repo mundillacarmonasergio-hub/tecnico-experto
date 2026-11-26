@@ -11,12 +11,14 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Predicate;
 import java.util.function.BiPredicate;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.JdbcTemplate;
+import com.tecnicoexperto.common.error.AuthenticationFailedException;
+import com.tecnicoexperto.user.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,7 +36,7 @@ public class RefreshTokenService {
     private static final Logger log = LoggerFactory.getLogger(RefreshTokenService.class);
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    public record Rotation(UUID userId, String newToken, UUID mfaVersion) {
+    public record Rotation(UUID userId, String newToken, UUID mfaVersion, UUID familyId) {
 
         @Override
         public String toString() {
@@ -45,21 +47,49 @@ public class RefreshTokenService {
     private final RefreshTokenRepository tokens;
     private final JwtProperties properties;
     private final Clock clock;
+    private final JdbcTemplate jdbc;
 
-    RefreshTokenService(RefreshTokenRepository tokens, JwtProperties properties, Clock clock) {
+    RefreshTokenService(RefreshTokenRepository tokens, JwtProperties properties, Clock clock, JdbcTemplate jdbc) {
         this.tokens = tokens;
         this.properties = properties;
         this.clock = clock;
+        this.jdbc = jdbc;
     }
 
-    /** Nueva sesión (login): devuelve el primer refresh token. */
-    @Transactional
-    public String startSession(UUID userId) { return startSession(userId, null); }
+    public record Started(UUID familyId, String refreshToken) {
+        @Override public String toString() { return "Started[familyId=" + familyId + "]"; }
+    }
 
+    // Serialize login, refresh, logout and revoke-all for a single account.
+    private boolean lockUser(UUID id) {
+        return !jdbc.queryForList("SELECT id FROM public.users WHERE id=? FOR UPDATE", UUID.class, id).isEmpty();
+    }
+
+    private boolean lockPresentedUser(String presented) {
+        var ids = jdbc.queryForList("SELECT user_id FROM public.refresh_tokens WHERE token_hash=?",
+                UUID.class, hash(presented));
+        return !ids.isEmpty() && lockUser(ids.getFirst());
+    }
+
+    public boolean isActive(UUID userId, UUID familyId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS (SELECT 1 FROM public.refresh_tokens
+                WHERE user_id=? AND family_id=? AND used_at IS NULL AND revoked_at IS NULL
+                  AND expires_at > CURRENT_TIMESTAMP AND session_expires_at > CURRENT_TIMESTAMP)
+            """, Boolean.class, userId, familyId));
+    }
+
+    /** New login: reject if the account changed while verifying password/MFA. */
     @Transactional
-    public String startSession(UUID userId, UUID mfaVersion) {
+    public Started startSession(User user, UUID mfaVersion) {
+        if (!lockUser(user.getId())) throw new AuthenticationFailedException();
+        boolean unchanged = Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS (SELECT 1 FROM public.users WHERE id=? AND enabled AND password_hash=? AND role=?)
+            """, Boolean.class, user.getId(), user.getPasswordHash(), user.getRole().name()));
+        if (!unchanged) throw new AuthenticationFailedException();
         Instant now = clock.instant();
-        return issue(userId, UUID.randomUUID(), now.plus(properties.sessionMax()), now, mfaVersion);
+        UUID family = UUID.randomUUID();
+        return new Started(family, issue(user.getId(), family, now.plus(properties.sessionMax()), now, mfaVersion));
     }
 
     /**
@@ -69,12 +99,8 @@ public class RefreshTokenService {
      * una reutilización.
      */
     @Transactional
-    public Optional<Rotation> rotate(String presented, Predicate<UUID> userActive) {
-        return rotate(presented, (id, proof) -> userActive.test(id) && proof == null);
-    }
-
-    @Transactional
     public Optional<Rotation> rotate(String presented, BiPredicate<UUID, UUID> userActive) {
+        if (!lockPresentedUser(presented)) return Optional.empty();
         Instant now = clock.instant();
         Optional<RefreshToken> found = tokens.findByTokenHash(hash(presented));
         if (found.isEmpty()) {
@@ -107,12 +133,13 @@ public class RefreshTokenService {
         }
 
         String next = issue(token.getUserId(), token.getFamilyId(), token.getSessionExpiresAt(), now, token.getMfaVersion());
-        return Optional.of(new Rotation(token.getUserId(), next, token.getMfaVersion()));
+        return Optional.of(new Rotation(token.getUserId(), next, token.getMfaVersion(), token.getFamilyId()));
     }
 
     /** Logout: revoca la sesión a la que pertenece el token. Si no existe, no hace nada. */
     @Transactional
     public void revokeSession(String presented) {
+        if (!lockPresentedUser(presented)) return;
         tokens.findByTokenHash(hash(presented))
                 .ifPresent(token -> {
                     tokens.revokeFamily(token.getFamilyId(), clock.instant());
@@ -124,8 +151,14 @@ public class RefreshTokenService {
     @EventListener
     @Transactional
     public void onUserDisabled(UserDisabledEvent event) {
-        int revoked = tokens.revokeAllForUser(event.userId(), clock.instant());
+        int revoked = revokeAllForUser(event.userId());
         log.info("usuario desactivado, sesiones cerradas={}, usuario={}", revoked, event.userId());
+    }
+
+    @Transactional
+    public int revokeAllForUser(UUID userId) {
+        if (!lockUser(userId)) return 0;
+        return tokens.revokeAllForUser(userId, clock.instant());
     }
 
     /** Borra los tokens caducados hace más de un día. */

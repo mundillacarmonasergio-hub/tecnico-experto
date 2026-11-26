@@ -27,9 +27,11 @@ import jakarta.validation.Valid;
 public class UserController {
 
     private final UserService users;
+    private final com.tecnicoexperto.auth.RefreshTokenService sessions;
 
-    UserController(UserService users) {
+    UserController(UserService users, com.tecnicoexperto.auth.RefreshTokenService sessions) {
         this.users = users;
+        this.sessions = sessions;
     }
 
     @GetMapping("/me")
@@ -68,6 +70,15 @@ public class UserController {
         requireActiveAdmin(jwt);
         User created = users.create(request.username(), request.displayName(), request.password(), request.role());
         return ResponseEntity.status(HttpStatus.CREATED).body(UserResponse.from(created));
+    }
+
+    @PostMapping("/{id}/revoke-sessions")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> revokeSessions(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        requireActiveAdmin(jwt);
+        if (users.findById(id).isEmpty()) throw new com.tecnicoexperto.common.error.NotFoundException("Usuario no encontrado");
+        sessions.revokeAllForUser(id);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/disable")
