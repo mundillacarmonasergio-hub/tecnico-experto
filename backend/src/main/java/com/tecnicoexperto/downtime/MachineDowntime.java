@@ -40,6 +40,14 @@ public class MachineDowntime {
         return row;
     }
 
+    void finish(UUID actor, Instant now, String note) {
+        if (endedAt != null) throw new IllegalStateException("Parada finalizada");
+        endedAt = now;
+        endedBy = actor;
+        endRecordedAt = now;
+        endNote = note;
+    }
+
     public UUID getId() { return id; }
     public UUID getMachineId() { return machineId; }
     public Instant getStartedAt() { return startedAt; }
