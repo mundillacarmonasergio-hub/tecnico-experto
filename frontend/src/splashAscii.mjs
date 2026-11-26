@@ -9,20 +9,28 @@ function ease(n){const t=clamp(n);return t*t*(3-2*t)}
 function hash(n){n=Math.imul(n^0x9e3779b9,0x85ebca6b);n=Math.imul(n^(n>>>13),0xc2b2ae35);return ((n^(n>>>16))>>>0)/4294967296}
 function makeSurface(){
  const points=[];
- const rings=[{n:5,r:1,h:0,w:.59,offset:.1},{n:5,r:.76,h:.16,w:.52,offset:.72},{n:5,r:.51,h:.30,w:.43,offset:1.2},{n:4,r:.29,h:.42,w:.32,offset:1.6}];
+ // Pétalos redondeados y cóncavos, escalonados hacia el centro.
+ const rings=[
+  {n:5,r:1,root:.08,h:.01,w:.43,offset:.1,rim:.25},
+  {n:5,r:.73,root:.06,h:.13,w:.32,offset:.73,rim:.25},
+  {n:4,r:.46,root:.035,h:.26,w:.22,offset:1.36,rim:.27},
+  {n:3,r:.23,root:.015,h:.37,w:.115,offset:1.95,rim:.22}
+ ];
  for(let k=0;k<rings.length;k++){
   const ring=rings[k];
   for(let p=0;p<ring.n;p++){
-   const base=p*Math.PI*2/ring.n+ring.offset;
+   const base=p*Math.PI*2/ring.n+ring.offset,ca=Math.cos(base),sa=Math.sin(base);
    for(let a=0;a<=52;a++){
-    const u=a/52, angle=base+.32*u, ca=Math.cos(angle),sa=Math.sin(angle);
-    for(let b=0;b<=30;b++){
-     const v=b/15-1;
-     const r=ring.r*(.10+.90*u-.16*v*v*u);
-     const w=v*ring.w*Math.sin(Math.PI*u*.76)**.8*ring.r;
-     const z=ring.h+.20*Math.sin(Math.PI*u)+.08*u*u+.35*v*v*u;
-     const light=clamp(.23+.47*u+.24*v+.12*Math.cos(base-.7)+.12*v*v);
-     points.push({x:r*ca-w*sa,y:r*sa+w*ca,z,light,u,k,angle});
+    const u=a/52, envelope=Math.sin(Math.PI*u)**.54;
+    for(let b=0;b<=34;b++){
+     const v=b/17-1;
+     const r=ring.root+(ring.r-ring.root)*u-.075*ring.r*v*v*Math.sin(Math.PI*u);
+     const w=v*ring.w*envelope;
+     const z=ring.h+.10*u+ring.rim*u**3+.19*ring.r*v*v*envelope+.065*ring.r*Math.sin(Math.PI*u);
+     const rim=Math.exp(-(((u-.88)/.14)**2));
+     const fold=Math.cos(v*7+u*2.1);
+     const light=clamp(.12+.34*u+.20*rim+.15*Math.abs(v)+.10*fold+.09*Math.cos(base-.7));
+     points.push({x:r*ca-w*sa,y:r*sa+w*ca,z,light,u,k,angle:base+v*.35});
     }
    }
   }
@@ -36,9 +44,9 @@ function flowerFrame(ms,cols,rows,reduced=false){
  const t=Math.max(0,ms);
  const grow=ease((t-150)/2100);
  const opening=ease((t-2300)/2700);
- const scale=Math.min(cols*.42,rows*.78)*(.035+.965*grow);
- const rotation=reduced?0.25:.12+t*.00044;
- const tilt=reduced?.38:.70-.34*opening+.12*Math.sin(t*.0011);
+ const scale=Math.min(cols*.37,rows*.64)*(.035+.965*grow);
+ const rotation=reduced?0.25:.12+t*.00027;
+ const tilt=reduced?.28:.52-.24*opening+.045*Math.sin(t*.0011);
  const c=Math.cos(rotation),s=Math.sin(rotation),ct=Math.cos(tilt),st=Math.sin(tilt);
  const unfold=[0,1,2,3].map(k=>ease((t-2150-k*270)/2450));
  const aspect=.56;
@@ -56,7 +64,7 @@ function flowerFrame(ms,cols,rows,reduced=false){
   const idx=row*cols+col;
   if(d<=depth[idx])continue;
   depth[idx]=d;
-  const light=clamp(p.light+.19*Math.cos(p.angle+rotation-.8)+.14*d);
+  const light=clamp(p.light+.13*Math.cos(p.angle+rotation-.8)+.06*d);
   shade[idx]=1+Math.round(light*(GLYPHS.length-2));
  }
  return shade;
