@@ -4,12 +4,12 @@ import './SplashScreen.css'
 
 export function SplashScreen({ onFinish }: { onFinish: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [animate, setAnimate] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [brand, setBrand] = useState(false)
   useEffect(() => {
     const el = canvas.current
     const ctx = el?.getContext('2d')
     if (!el || !ctx) { const t = window.setTimeout(onFinish, 1200); return () => window.clearTimeout(t) }
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     let width = 1, height = 1, cols = 1, rows = 1, cw = 1, ch = 1
     let frame = 0, previous = 0, elapsed = 0, last = -100
     let revealed = false
@@ -29,7 +29,7 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
     function paint(ms: number) {
       if (!ctx) return
       ctx.clearRect(0, 0, width, height)
-      for (const p of makeAsciiFrame(ms, cols, rows, !animate)) {
+      for (const p of makeAsciiFrame(ms, cols, rows, reduced)) {
         ctx.globalAlpha = p.alpha
         ctx.fillStyle = COLORS[p.level]
         ctx.fillText(GLYPHS[p.level], p.col * cw, (p.row + .5) * ch)
@@ -45,20 +45,18 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
       frame = window.requestAnimationFrame(draw)
     }
     resize()
-    paint(animate ? 0 : 5200)
-    const timer = animate ? undefined : window.setTimeout(onFinish, 3500)
-    if (animate) frame = window.requestAnimationFrame(draw)
-    const onResize = () => { resize(); paint(animate ? elapsed : 5200) }
+    paint(0)
+    frame = window.requestAnimationFrame(draw)
+    const onResize = () => { resize(); paint(elapsed) }
     window.addEventListener('resize', onResize)
-    return () => { window.cancelAnimationFrame(frame); window.clearTimeout(timer); window.removeEventListener('resize', onResize) }
-  }, [animate, onFinish])
+    return () => { window.cancelAnimationFrame(frame); window.removeEventListener('resize', onResize) }
+  }, [onFinish])
   return <main className="splash-screen" aria-label="Bienvenida a Técnico Experto">
     <canvas ref={canvas} className="splash-bloom" aria-hidden="true" />
-    <div className={'splash-brand' + (brand || !animate ? ' splash-brand-visible' : '')}>
+    <div className={'splash-brand' + (brand ? ' splash-brand-visible' : '')}>
       <h1>Técnico Experto</h1><p>Asistencia industrial inteligente</p>
     </div>
     <div className="splash-controls">
-      {!animate && <button type="button" className="splash-skip" onClick={() => { setBrand(false); setAnimate(true) }}>Reproducir animación</button>}
       <button type="button" className="splash-skip" onClick={onFinish}>Omitir introducción</button>
     </div>
   </main>
