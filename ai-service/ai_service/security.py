@@ -1,7 +1,7 @@
 """Reject unauthorized and oversized internal requests before multipart parsing."""
 import os
 import secrets
-from starlette.responses import JSONResponse
+from fastapi.responses import JSONResponse
 
 
 def token_matches(actual: str | None, expected: str) -> bool:
