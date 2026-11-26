@@ -67,13 +67,7 @@ export function MachineQr({ uid, name }: MachineQrProps) {
         <p className="machine-qr-label-url">{link}</p>
       </div>
 
-      {localOnly ? (
-        <p className="machine-qr-warning" role="note">
-          Esta dirección utiliza localhost: este QR solamente sirve en este ordenador.
-          Para probarlo con el teléfono, abre la aplicación desde una dirección de red
-          accesible desde el móvil, o despliega la aplicación con HTTPS.
-        </p>
-      ) : (
+      {!localOnly && (
         <p className="machine-qr-info">
           El teléfono debe poder acceder a esta dirección. En producción usa HTTPS.
         </p>
