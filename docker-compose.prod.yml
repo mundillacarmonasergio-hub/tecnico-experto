@@ -1,0 +1,5 @@
+# Aplicar únicamente a una instalación de producción nueva, sin el seed dev.
+services:
+  flyway:
+    environment:
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql
