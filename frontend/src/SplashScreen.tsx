@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { makeAsciiFrame, DURATION, DISSOLVE_END, GLYPHS, COLORS } from './splashAscii.mjs'
+import { makeAsciiFrame, DURATION, DISSOLVE_END, GLYPHS, COLORS, CORE_COLORS } from './splashAscii.mjs'
 import './SplashScreen.css'
 
 export function SplashScreen({ onFinish }: { onFinish: () => void }) {
@@ -32,7 +32,7 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
       glyphWidth = Math.ceil(cw * dpr)
       glyphHeight = Math.ceil(ch * dpr)
       atlas.width = glyphWidth * GLYPHS.length
-      atlas.height = glyphHeight
+      atlas.height = glyphHeight * 2
       const glyph = atlas.getContext('2d')
       if (glyph) {
         glyph.font = font * dpr + 'px ui-monospace, Menlo, Consolas, monospace'
@@ -40,6 +40,8 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
         for (let i = 1; i < GLYPHS.length; i++) {
           glyph.fillStyle = COLORS[i]
           glyph.fillText(GLYPHS[i], i * glyphWidth, glyphHeight / 2)
+          glyph.fillStyle = CORE_COLORS[i]
+          glyph.fillText(GLYPHS[i], i * glyphWidth, glyphHeight * 1.5)
         }
       }
     }
@@ -48,7 +50,7 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
       ctx.clearRect(0, 0, width, height)
       for (const p of makeAsciiFrame(ms, cols, rows, reduced)) {
         ctx.globalAlpha = p.alpha
-        ctx.drawImage(atlas, p.level * glyphWidth, 0, glyphWidth, glyphHeight,
+        ctx.drawImage(atlas, p.level * glyphWidth, p.core ? glyphHeight : 0, glyphWidth, glyphHeight,
           p.col * cw, p.row * ch, cw, ch)
       }
       ctx.globalAlpha = 1
