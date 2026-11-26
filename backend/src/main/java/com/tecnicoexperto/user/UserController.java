@@ -51,9 +51,13 @@ public class UserController {
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
     public PageResponse<AdminUser> list(@RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size, @AuthenticationPrincipal Jwt jwt) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Role role,
+            @RequestParam(required = false) Boolean enabled,
+            @AuthenticationPrincipal Jwt jwt) {
         requireActiveAdmin(jwt);
-        var result = users.list(page, size);
+        var result = users.list(page, size, search, role, enabled);
         return new PageResponse<>(result.getContent().stream().map(AdminUser::from).toList(),
                 result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
     }
