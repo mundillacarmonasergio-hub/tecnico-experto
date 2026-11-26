@@ -34,7 +34,10 @@ docker volume create "$HARDENED_DB_VOLUME" >/dev/null
 "${compose[@]}" run --rm flyway migrate
 DB_SECURITY_PROJECT="$project" bash scripts/configure-db-roles.sh
 # Build actual app, but run it with only its own secrets.
-(cd backend && mvn -B -DskipTests package)
+(cd backend && mvn -B -DskipTests clean package)
+shopt -s nullglob
+jars=(backend/target/*.jar)
+[[ "${#jars[@]}" == 1 ]] || { echo "Expected exactly one packaged backend JAR"; exit 1; }
 env -i PATH="$PATH" HOME="$HOME" \
     DB_HOST="$DB_HOST" DB_NAME="$DB_NAME" DB_PORT="$DB_PORT" \
     DB_APP_USER="$DB_APP_USER" DB_APP_PASSWORD="$DB_APP_PASSWORD" \
@@ -42,7 +45,7 @@ env -i PATH="$PATH" HOME="$HOME" \
     BOOTSTRAP_ADMIN_PASSWORD="$BOOTSTRAP_ADMIN_PASSWORD" \
     AI_INTERNAL_TOKEN="$AI_INTERNAL_TOKEN" SERVER_PORT=18080 \
     APP_MFA_REQUIRED=false \
-    java -jar backend/target/tecnico-experto-backend-0.1.0-SNAPSHOT.jar >"$work/backend.log" 2>&1 &
+    java -jar "${jars[0]}" >"$work/backend.log" 2>&1 &
 pid=$!
 ready=false
 for ((i=0;i<90;i++)); do
@@ -52,16 +55,23 @@ for ((i=0;i<90;i++)); do
 done
 if [[ "$ready" != true ]]; then
     # Logs contain synthetic fixtures only, but do not print unfiltered exceptions.
+    grep -Eo 'SQLSTATE[ :]+[0-9A-Z]{5}|SQL State[ :]+[0-9A-Z]{5}|[A-Za-z0-9_.]+Exception|permission denied for (table|schema|sequence) [A-Za-z0-9_]+|Unable to access jarfile[^[:cntrl:]]*' "$work/backend.log" | sort -u | head -30 || true
     echo "Restricted backend startup failed. Review Hibernate and permissions." >&2
     exit 1
 fi
 python3 scripts/security-smoke-http.py
-# A restricted backend must really have persisted audit rows.
-"${compose[@]}" exec -T postgres sh -ec 'psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL' | grep -Fx t
+# The audit filter writes after the response: poll rather than race the final insert.
+audit_ok=false
+for ((i=0;i<20;i++)); do
+    if "${compose[@]}" exec -T postgres sh -ec 'psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL' | grep -Fx t
 SELECT EXISTS (SELECT 1 FROM security_audit_events WHERE action='PRODUCTION_CONFIRM' AND http_status=200)
 AND EXISTS (SELECT 1 FROM security_audit_events WHERE action='USER_LIST' AND http_status=403)
 AND EXISTS (SELECT 1 FROM security_audit_events WHERE action='LOGOUT' AND http_status=204);
 SQL
+    then audit_ok=true; break; fi
+    sleep 1
+done
+[[ "$audit_ok" == true ]] || { echo "Audit rows missing"; exit 1; }
 python3 -m venv "$work/ai"
 "$work/ai/bin/python" -m pip install -r ai-service/requirements-dev.txt
 (
