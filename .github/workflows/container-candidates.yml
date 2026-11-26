@@ -89,6 +89,59 @@ jobs:
           DB_PORT=15432 docker compose -p tecnico-experto-restore -f docker-compose.yml exec -T postgres sh -ec 'psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL' | grep -Fx 'restore-check|[1,2,3]'
           SELECT payload, embedding FROM public.restore_probe WHERE id=1;
           SQL
+      - name: Verify encrypted operational and warehouse backup roundtrip
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends age
+          export DB_NAME=backup_source DB_OWNER_USER=backup_owner DB_APP_USER=backup_app DB_PORT=15431
+          export DW_DB_NAME=backup_dw DW_DB_USER=backup_dw_owner DW_PORT=15433
+          export DB_OWNER_PASSWORD="$(openssl rand -hex 24)"
+          export DB_APP_PASSWORD="$(openssl rand -hex 24)"
+          export DW_DB_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$DB_OWNER_PASSWORD"
+          echo "::add-mask::$DB_APP_PASSWORD"
+          echo "::add-mask::$DW_DB_PASSWORD"
+          export BACKUP_PROJECT="backup-ci-$GITHUB_RUN_ID"
+          export HARDENED_DB_VOLUME="$BACKUP_PROJECT-$RUNNER_ARCH"
+          export BACKUP_ROOT="$(mktemp -d)"
+          keys="$(mktemp -d)"
+          compose=(docker compose --env-file /dev/null -p "$BACKUP_PROJECT" -f docker-compose.yml -f docker-compose.analytics.yml)
+          cleanup() {
+            "${compose[@]}" down -v --remove-orphans
+            docker volume rm "$HARDENED_DB_VOLUME" 2>/dev/null || true
+            rm -rf "$BACKUP_ROOT" "$keys"
+          }
+          trap cleanup EXIT
+          age-keygen -o "$keys/identity.txt" 2>/dev/null
+          export BACKUP_RECIPIENT="$(age-keygen -y "$keys/identity.txt")"
+          docker volume create "$HARDENED_DB_VOLUME" >/dev/null
+          "${compose[@]}" up -d --wait postgres warehouse
+          "${compose[@]}" run --rm flyway migrate
+          for service in postgres warehouse; do
+            "${compose[@]}" exec -T "$service" sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+          CREATE TABLE public.backup_probe(id integer PRIMARY KEY, payload text);
+          INSERT INTO public.backup_probe VALUES(1,'backup-roundtrip');
+          SQL
+          done
+          export AI_DB_USER=tecnico_ai ETL_DB_USER=tecnico_etl
+          export AI_DB_PASSWORD="$(openssl rand -hex 32)" ETL_DB_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$AI_DB_PASSWORD"
+          echo "::add-mask::$ETL_DB_PASSWORD"
+          DB_SECURITY_PROJECT="$BACKUP_PROJECT" bash scripts/configure-db-roles.sh
+          bash scripts/backup-databases.sh --all
+          backups=("$BACKUP_ROOT"/backup-*)
+          [[ "${#backups[@]}" == 1 ]]
+          export BACKUP_DRILL_FIXTURE=1
+          bash scripts/verify-db-backup.sh "${backups[0]}" "$keys/identity.txt"
+          # Integrity failure must be detected before attempting restore.
+          printf 'tampered' >> "${backups[0]}/operational.dump.age"
+          if bash scripts/verify-db-backup.sh "${backups[0]}" "$keys/identity.txt"; then
+            echo "Tampered backup accepted"; exit 1
+          fi
+          echo "Tamper rejection verified"
       - name: Scan built images, including all unfixed high and critical findings
         if: always() && steps.build_images.outcome == 'success'
         shell: bash

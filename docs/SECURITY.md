@@ -89,3 +89,6 @@ Analizador PDF separado y acotado, rechazo de contenido activo, controles de con
 
 ### 12.6B.8 — Revocación y rotación
 V14 vincula JWT con sesión activa; cambio de contraseña y revocación propia/administrativa, script de emergencia y procedimiento de rotación. Ver [CREDENTIAL-ROTATION.md](CREDENTIAL-ROTATION.md). Validación pendiente.
+
+### 12.6B.9 — Copias de seguridad
+Scripts para cifrado age en streaming, restore drill aislado, verificación de integridad y ronda CI con datos sintéticos. Ver [BACKUPS.md](BACKUPS.md). No se han ejecutado copias del equipo del usuario; planificación, destino externo y recuperación operativa pendientes.
