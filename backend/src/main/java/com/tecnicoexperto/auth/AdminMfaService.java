@@ -21,7 +21,7 @@ public class AdminMfaService {
     private final byte[] key;
     private record Enrollment(UUID version, String ciphertext) {}
 
-    public AdminMfaService(JdbcTemplate jdbc, Clock clock, Environment environment,
+    public AdminMfaService(JdbcTemplate jdbc, Clock clock, Environment environment, JwtProperties jwtProperties,
             @Value("${app.mfa.required:false}") boolean required,
             @Value("${app.mfa.encryption-key:}") String encodedKey) {
         this.jdbc = jdbc;
@@ -29,6 +29,8 @@ public class AdminMfaService {
         this.mandatory = required || environment.acceptsProfiles(Profiles.of("prod"));
         this.key = encodedKey.isBlank() ? null : Totp.key(encodedKey);
         if (mandatory && key == null) throw new IllegalStateException("MFA encryption key required");
+        if (key != null && java.security.MessageDigest.isEqual(key, jwtProperties.secretBytes()))
+            throw new IllegalStateException("MFA and JWT keys must be independent");
     }
 
     private Enrollment enrollment(UUID id) {
@@ -46,7 +48,12 @@ public class AdminMfaService {
         if (e == null || key == null || code == null || !code.matches("[0-9]{6}")) {
             throw new AuthenticationFailedException();
         }
-        byte[] secret = Totp.decrypt(key, user.getId(), e.version(), e.ciphertext());
+        byte[] secret;
+        try { secret = Totp.decrypt(key, user.getId(), e.version(), e.ciphertext()); }
+        catch (IllegalStateException ex) {
+            org.slf4j.LoggerFactory.getLogger(AdminMfaService.class).error("MFA_SECRET_UNAVAILABLE userId={}", user.getId());
+            throw new AuthenticationFailedException();
+        }
         long now = Math.floorDiv(clock.instant().getEpochSecond(), 30L);
         try {
             // Prefer current interval, then one previous/next for clock drift.

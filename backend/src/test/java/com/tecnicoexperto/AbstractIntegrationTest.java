@@ -26,6 +26,8 @@ import org.testcontainers.utility.DockerImageName;
 public abstract class AbstractIntegrationTest {
 
     private static final String DB = "tecnico_test";
+    protected static final byte[] TEST_MFA_KEY = new byte[32];
+    static { new java.security.SecureRandom().nextBytes(TEST_MFA_KEY); }
 
     // solo para tests (base64 de 45 bytes)
     protected static final String TEST_JWT_SECRET = "c2VjcmV0by1zb2xvLXBhcmEtdGVzdHMtMDEyMzQ1Njc4OS1hYmNkZWZnaGlq";
@@ -61,6 +63,8 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.datasource.username", () -> "test");
         registry.add("spring.datasource.password", () -> "test");
         registry.add("app.jwt.secret", () -> TEST_JWT_SECRET);
+        registry.add("app.mfa.required", () -> false);
+        registry.add("app.mfa.encryption-key", () -> java.util.Base64.getEncoder().encodeToString(TEST_MFA_KEY));
         // todos los tests salen de la misma IP (127.0.0.1): el límite por IP se
         // sube para que unos tests no bloqueen a otros. El límite por IP se prueba
         // aparte, en LoginThrottleTest

@@ -80,3 +80,6 @@ Referencias: https://github.com/gitleaks/gitleaks ; https://semgrep.dev/products
 
 ### 12.6B.5 — Auditoría HTTP inicial
 V12 y permisos de solo inserción, pruebas de acceso y de rechazo de mutaciones. Ver [AUDIT.md](AUDIT.md) para cobertura, limitaciones y activación. Pendiente CI/local.
+
+### 12.6B.6 — MFA de administradores
+Implementación TOTP, cifrado de secretos, versionado de sesiones, alta/reset local y pruebas de integración. Ver [MFA.md](MFA.md); validación pendiente. Producción exige MFA, los administradores necesitan enrolamiento previo.

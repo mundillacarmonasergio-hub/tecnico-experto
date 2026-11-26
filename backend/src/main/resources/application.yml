@@ -45,6 +45,9 @@ management:
       show-details: never
 
 app:
+  mfa:
+    required: ${APP_MFA_REQUIRED:false}
+    encryption-key: ${APP_MFA_ENCRYPTION_KEY:}
   jwt:
     # base64, mínimo 32 bytes. Sin valor por defecto a propósito:
     #   openssl rand -base64 48
