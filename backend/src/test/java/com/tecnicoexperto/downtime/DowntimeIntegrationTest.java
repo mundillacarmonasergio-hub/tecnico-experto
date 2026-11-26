@@ -13,6 +13,7 @@ import com.tecnicoexperto.user.UserService;
 class DowntimeIntegrationTest extends AbstractIntegrationTest {
     @Autowired UserService users;
     @Autowired MachineDowntimeRepository downtimes;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private String login(Role role) throws Exception {
         String name = "d" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
@@ -63,5 +64,29 @@ class DowntimeIntegrationTest extends AbstractIntegrationTest {
         var created = postJson(base, "{\"startedAt\":\"" + start + "\"}", worker);
         assertThat(created.statusCode()).isEqualTo(201);
         assertThat(created.body()).contains(start.toString());
+    }
+    @Test
+    void incidencia_sin_parada_no_crea_registro_y_dos_averias_comparten_parada() throws Exception {
+        String uid = machine(login(Role.ADMIN));
+        String worker = login(Role.OPERARIO);
+        String other = login(Role.OPERARIO);
+        String base = "/api/machines/" + uid;
+        assertThat(postJson(base + "/incidents",
+                "{\"symptomText\":\"Aviso sin parada\",\"productionStopped\":false}", worker).statusCode()).isEqualTo(201);
+        assertThat(get(base + "/downtimes/active", worker).statusCode()).isEqualTo(204);
+        assertThat(postJson(base + "/incidents",
+                "{\"symptomText\":\"Primera avería con parada\",\"productionStopped\":true}", worker).statusCode()).isEqualTo(201);
+        var active = get(base + "/downtimes/active", worker);
+        assertThat(active.statusCode()).isEqualTo(200);
+        assertThat(active.body()).contains("Primera avería con parada");
+        assertThat(postJson(base + "/incidents",
+                "{\"symptomText\":\"Segunda avería con parada\",\"productionStopped\":true}", other).statusCode()).isEqualTo(201);
+        assertThat(get(base + "/downtimes/active", worker).body()).isEqualTo(active.body());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM machine_downtimes d JOIN machines m ON m.id = d.machine_id WHERE m.uid = ?", Long.class, uid))
+                .isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM downtime_incidents d JOIN machines m ON m.id = d.machine_id WHERE m.uid = ?", Long.class, uid))
+                .isEqualTo(2L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM downtime_incidents d JOIN incidents i ON i.id = d.incident_id JOIN machines m ON m.id = d.machine_id WHERE m.uid = ? AND i.symptom_text = ?", Long.class, uid, "Aviso sin parada"))
+                .isZero();
     }
 }
