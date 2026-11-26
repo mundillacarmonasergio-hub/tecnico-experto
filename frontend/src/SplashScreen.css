@@ -2,22 +2,22 @@
   position: fixed; inset: 0; z-index: 100;
   display: grid; place-items: center; overflow: auto;
   box-sizing: border-box; padding: 1.25rem;
-  background: #080d16; color: #f8fafc; text-align: center;
-  animation: splash-exit .45s ease 4.15s both;
+  background: #05080e; color: #f8fafc; text-align: center;
+  animation: splash-exit .6s ease 7s both;
 }
-.splash-center { display: grid; justify-items: center; width: 100%; max-width: 520px; }
-.splash-bloom { display: block; width: min(78vw, 45dvh, 390px); aspect-ratio: 1; }
-.splash-brand { animation: splash-brand-in .85s ease 1.65s both; }
+.splash-center { display: grid; justify-items: center; width: 100%; max-width: 850px; }
+.splash-bloom { display: block; width: min(90vw, 65dvh, 740px); aspect-ratio: 1; }
+.splash-brand { animation: splash-brand-in .85s ease 2.6s both; }
 .splash-brand h1 { margin: .6rem 0; color: #f8fafc; font-size: clamp(1.7rem, 6vw, 2.55rem); font-weight: 550; letter-spacing: -.045em; line-height: 1.2; }
 .splash-brand p { color: #93a9c5; font-size: clamp(.75rem, 3vw, .9rem); letter-spacing: .065em; }
 .splash-progress { width: 104px; height: 2px; margin: 1.6rem auto 0; background: #26364d; border-radius: 4px; overflow: hidden; }
-.splash-progress span { display: block; height: 100%; background: #9fb9db; transform-origin: left; animation: splash-progress 2.4s ease-out 1.65s both; }
+.splash-progress span { display: block; height: 100%; background: #9fb9db; transform-origin: left; animation: splash-progress 4.4s linear 2.6s both; }
 .splash-skip { position: absolute; bottom: max(1rem, env(safe-area-inset-bottom)); right: 1.25rem; border: 1px solid #5b7499; border-radius: .55rem; background: #28364e; color: #f8fafc; min-height: 44px; padding: .65rem .85rem; font: inherit; font-size: .75rem; cursor: pointer; }
 .splash-skip:focus-visible { outline: 2px solid #bfdbfe; outline-offset: 3px; }
 @keyframes splash-brand-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes splash-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes splash-exit { from { opacity: 1; } to { opacity: 0; } }
-@media (max-height: 420px) { .splash-bloom { width: min(35dvh, 190px); } .splash-progress { margin-top: .7rem; } }
+@media (max-height: 420px) { .splash-bloom { width: min(43dvh, 230px); } .splash-progress { margin-top: .7rem; } }
 @media (prefers-reduced-motion: reduce) {
   .splash-screen, .splash-brand, .splash-progress span { animation: none; }
 }
