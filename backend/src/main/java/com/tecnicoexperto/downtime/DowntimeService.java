@@ -23,13 +23,15 @@ public class DowntimeService {
     private final MachineRepository machines;
     private final MachineService machineService;
     private final UserRepository users;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     DowntimeService(MachineDowntimeRepository downtimes, MachineRepository machines,
-            MachineService machineService, UserRepository users) {
+            MachineService machineService, UserRepository users, org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.downtimes = downtimes;
         this.machines = machines;
         this.machineService = machineService;
         this.users = users;
+        this.jdbc = jdbc;
     }
 
     @Transactional
@@ -54,6 +56,19 @@ public class DowntimeService {
         String note = request.note() == null || request.note().isBlank() ? null : request.note().trim();
         var saved = downtimes.saveAndFlush(MachineDowntime.start(machine.getId(), actor, startedAt, now, note));
         return DowntimeResponse.from(saved, machine.getUid());
+    }
+
+    // El llamador adquiere el bloqueo de máquina antes de insertar la incidencia.
+    // La parada, la incidencia y el vínculo se confirman en la misma transacción.
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void linkNewIncident(Machine machine, UUID incidentId, UUID actor, String symptom) {
+        requireEnabled(actor);
+        if (!machine.isActive()) throw new ConflictException("Máquina inactiva");
+        var existing = downtimes.findByMachineIdAndEndedAtIsNull(machine.getId());
+        UUID downtimeId = existing.map(MachineDowntime::getId)
+                .orElseGet(() -> start(machine.getUid(), actor, new StartDowntimeRequest(null, symptom)).id());
+        jdbc.update("INSERT INTO downtime_incidents (downtime_id, incident_id, machine_id, linked_by) VALUES (?, ?, ?, ?)",
+                downtimeId, incidentId, machine.getId(), actor);
     }
 
     @Transactional(readOnly = true)
