@@ -45,10 +45,19 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Escaneo Maven independiente de NVD
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Generar inventario de dependencias resueltas por Maven
+        working-directory: backend
         run: |
-          docker run --rm --mount "type=bind,source=$PWD/backend,target=/src,readonly" \
-            ghcr.io/google/osv-scanner:v2.7.1 scan source --lockfile=/src/pom.xml
+          mvn -B org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom -DincludeTestScope=true -DoutputFormat=json -DoutputName=dependencies.cdx
+          python3 -c 'import json; c=json.load(open("target/dependencies.cdx.json"))["components"]; assert len(c)>13 and any(x.get("group")=="org.bouncycastle" and x.get("name")=="bcprov-jdk18on" for x in c), "Inventario incompleto"; print("Componentes:",len(c))'
+      - name: Escaneo del inventario Maven independiente de NVD
+        run: |
+          docker run --rm --mount "type=bind,source=$PWD/backend/target,target=/src,readonly" \
+            ghcr.io/google/osv-scanner:v2.7.1 scan source --lockfile=/src/dependencies.cdx.json
   java-owasp:
     # NVD requiere una credencial del propietario. Nunca se entrega a PRs.
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
