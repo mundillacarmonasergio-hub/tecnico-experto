@@ -98,7 +98,12 @@
 .incident-production .incident-form p { color: #cbd5e1; font-size: .85rem; line-height: 1.6; }
 .incident-production button { max-width: 100%; white-space: normal; }
 
-.incident-production-question { display: grid; gap: .65rem; border: 1px solid #64748b; border-radius: .6rem; padding: .8rem 1rem; min-width: 0; margin: 0; }
-.incident-production-question legend { padding: 0 .3rem; font-weight: 600; }
-.incident-production-question label { display: flex; align-items: center; gap: .65rem; cursor: pointer; }
-.incident-production-question input { accent-color: #93c5fd; width: 1.1rem; height: 1.1rem; margin: 0; flex-shrink: 0; }
+
+.incident-production-dialog { width: min(440px, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); box-sizing: border-box; overflow: auto; border: 1px solid #5b7499; border-radius: 1rem; padding: 1.5rem; background: #182233; color: #f8fafc; text-align: center; }
+.incident-production-dialog::backdrop { background: #020617bb; }
+.incident-production-dialog h2 { font-size: 1.25rem; line-height: 1.4; margin: 0 0 1rem; }
+.incident-production-dialog p { line-height: 1.5; margin: .8rem 0; overflow-wrap: anywhere; }
+.incident-production-dialog-actions { display: grid; gap: .65rem; margin-top: 1.2rem; }
+.incident-production-dialog-actions button { width: 100%; white-space: normal; }
+.incident-panel button.incident-production-dialog-cancel { background: transparent; border-color: #64748b; color: #cbd5e1; }
+.incident-panel button.incident-production-dialog-cancel:hover:not(:disabled) { background: #28364e; }
