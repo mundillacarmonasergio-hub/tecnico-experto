@@ -158,7 +158,7 @@ function coreFrame(ms,cols,rows,reduced){
  const progress=clamp((ms-CORE_START)/(DISSOLVE_END-CORE_START));
  const scale=Math.min(cols*.37,rows*.64);
  const radius=scale*.21;
- const turn=.12+ms*(reduced?.00020:.00035);
+ const turn=.12+Math.min(ms,CORE_START)*(reduced?.00020:.00035);
  const c=Math.cos(turn),s=Math.sin(turn);
  const cells=[];
  const cx=(cols-1)/2,cy=(rows-1)/2-scale*.04;
@@ -180,13 +180,25 @@ function coreFrame(ms,cols,rows,reduced){
  }
  for(const [key,level] of grid){
   const col=key%cols,row=Math.floor(key/cols),noise=hash(key+7921);
-  const local=clamp((progress-.20*noise)/(1-.20*noise));
-  const alpha=reveal*(1-ease(local));
+  // Estallido radial simultáneo, con velocidad alta al comienzo y
+  // frenado posterior. Cada carácter conserva un rumbo y velocidad propios.
+  const alpha=reveal*(1-ease((progress-.12)/.88));
   if(alpha<=.015)continue;
-  const drift=local*local*(reduced?.55:1);
   const dx=col-cx,dy=(row-cy)/.56;
-  const length=Math.hypot(dx,dy)||1;
-  cells.push({col:col+dx/length*radius*drift*2+drift*cols*.10,row:row+dy/length*radius*.56*drift*2-drift*rows*.15,level:Math.max(1,Math.round(level*(1-.35*local))),alpha,core:true});
+  const length=Math.hypot(dx,dy);
+  const angle=(length>.1?Math.atan2(dy,dx):noise*Math.PI*2)+(hash(key+1543)-.5)*.65;
+  const travel=(1-Math.pow(1-progress,3)) * Math.min(cols,rows/.56)*(.18+.27*noise)*(reduced?.65:1);
+  const glow=Math.sin(Math.PI*clamp(progress/.28));
+  const brightness=Math.max(1,Math.min(9,Math.round(level+3*glow-3*ease(progress))));
+  cells.push({col:col+Math.cos(angle)*travel,row:row+Math.sin(angle)*travel*.56,level:brightness,alpha,core:true});
+  // Chispas secundarias, cortas y ligeras, nacidas del mismo núcleo.
+  if(noise>.48&&progress>0){
+   const sparkAlpha=alpha*ease(progress/.055)*(1-ease((progress-.35)/.65))*.68;
+   if(sparkAlpha>.015){
+    const a=angle+(hash(key+4517)-.5)*1.2;
+    cells.push({col:col+Math.cos(a)*travel*1.35,row:row+Math.sin(a)*travel*.56*1.35,level:Math.max(2,Math.round(7-4*progress)),alpha:sparkAlpha,core:true});
+   }
+  }
  }
  return cells;
 }
