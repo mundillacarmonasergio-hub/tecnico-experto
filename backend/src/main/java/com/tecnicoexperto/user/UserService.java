@@ -36,7 +36,10 @@ public class UserService {
         if (!USERNAME.matcher(normalized).matches()) {
             throw new IllegalArgumentException("Nombre de usuario no válido");
         }
-        if (rawPassword == null || rawPassword.length() < 12 || rawPassword.length() > 128) {
+        if (displayName == null || displayName.trim().length() < 2 || displayName.length() > 100) {
+            throw new IllegalArgumentException("El nombre visible debe tener entre 2 y 100 caracteres");
+        }
+        if (rawPassword == null || rawPassword.isBlank() || rawPassword.length() < 12 || rawPassword.length() > 128) {
             throw new IllegalArgumentException("La contraseña debe tener entre 12 y 128 caracteres");
         }
         if (users.existsByUsername(normalized)) {
