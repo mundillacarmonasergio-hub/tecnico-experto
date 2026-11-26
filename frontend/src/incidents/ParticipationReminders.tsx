@@ -57,7 +57,6 @@ export function ParticipationReminders({ accessToken, onRefresh }: {
       <h2 id="participation-reminder-title">¿Sigues trabajando en la incidencia?</h2>
       <p className="reminder-machine">{current.machineUid}</p>
       <p>{current.symptomText}</p>
-      <p>Ha llegado el momento de confirmar si continúas trabajando. Los avisos se repiten a los 60, 30 y después cada 15 minutos, desde el inicio o tu última confirmación.</p>
       <p>Tiempo restante para responder</p>
       <div className="reminder-countdown">{String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}</div>
       {error && <p role="alert" className="reminder-error">{error}</p>}
