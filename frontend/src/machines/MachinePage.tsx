@@ -83,7 +83,7 @@ export function MachinePage({ accessToken, onRefresh, onLogout, loggingOut, logo
           <div className="machine-heading">
             <div className="machine-title-group">
               <div className="workspace-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 8h10M7 12h4M7 16h2M15 13l2 3 2-3"/></svg></div>
-              <div><p className="machine-eyebrow">FICHA TÉCNICA · {visibleView.machine.uid}</p>
+              <div><p className="machine-eyebrow">FICHA TÉCNICA <span className="machine-eyebrow-uid">{visibleView.machine.uid}</span></p>
               <h1 id="machine-title">{visibleView.machine.name}</h1></div>
             </div>
             <span className={visibleView.machine.active ? 'machine-status-active' : 'machine-status-inactive'}>
