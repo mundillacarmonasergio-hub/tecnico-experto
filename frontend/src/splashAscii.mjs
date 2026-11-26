@@ -31,7 +31,15 @@ function makeSurface(){
      const fold=Math.cos(v*7+u*2.1);
      const light=clamp(.12+.34*u+.20*rim+.15*Math.abs(v)+.10*fold+.09*Math.cos(base-.7));
      const angle=base+v*.35;
-     points.push({x:r*ca-w*sa,y:r*sa+w*ca,z,light,u,k,a,cosLight:Math.cos(angle-.8),sinLight:Math.sin(angle-.8)});
+     // Capullo vertical: pétalos envolventes, anchos en la mitad y
+     // estrechos en los extremos. Cada punto tiene una posición cerrada
+     // y otra abierta; no se sustituye una figura por otra.
+     const budRadius=(.065+(.29-k*.035)*Math.sin(Math.PI*u)**.75)*(1-.09*v*v);
+     const budAngle=base+v*.72+u*.55;
+     const bx=budRadius*Math.cos(budAngle);
+     const by=budRadius*Math.sin(budAngle);
+     const bz=-.72+(1.45-k*.09)*u+.065*k+.08*v*v*Math.sin(Math.PI*u);
+     points.push({x:r*ca-w*sa,y:r*sa+w*ca,z,bx,by,bz,light,u,k,a,cosLight:Math.cos(angle-.8),sinLight:Math.sin(angle-.8)});
     }
    }
   }
@@ -43,29 +51,25 @@ function flowerFrame(ms,cols,rows,reduced=false){
  const depth=new Float32Array(cols*rows);depth.fill(-Infinity);
  const shade=new Uint8Array(cols*rows);
  const t=Math.max(0,ms);
- const grow=ease((t-150)/2100);
- const opening=ease((t-2300)/2700);
+ const grow=ease((t-100)/1750);
+ const opening=ease((t-2050)/3300);
  const scale=Math.min(cols*.37,rows*.64)*(.035+.965*grow);
  // La rotación nunca se detiene al terminar la apertura.
  const rotation=.12+t*(reduced?.00020:.00035);
- const tilt=reduced?.28:.52-.24*opening+.045*Math.sin(t*.0011);
+ // Vista lateral al inicio, que se eleva gradualmente al abrirse.
+ const tilt=(1-opening)*(reduced?1.08:1.20)+opening*(reduced?.28:.28+.045*Math.sin(t*.0011));
  const c=Math.cos(rotation),s=Math.sin(rotation),ct=Math.cos(tilt),st=Math.sin(tilt);
- const unfold=[0,1,2,3].map(k=>ease((t-2150-k*270)/2450));
+ const unfold=[0,1,2,3].map(k=>ease((t-2050-k*260)/2450));
  const aspect=.56;
- // El giro de cada anillo depende solo de la fase y de la posición radial.
- const twists=unfold.map((o,k)=>Array.from({length:53},(_,a)=>{
-  const angle=(1-o)*(.50+k*.1)*a/52;
-  return [Math.cos(angle),Math.sin(angle)];
- }));
  for(const p of surface){
-  const o=unfold[p.k], spread=.32+.68*o;
-  const [tc,ts]=twists[p.k][p.a];
-  const xx=p.x*tc-p.y*ts,yy=p.x*ts+p.y*tc;
-  const x=(xx*c-yy*s)*spread,y=(xx*s+yy*c)*spread;
-  const z=p.z+(1-o)*p.u*(.74-p.k*.10);
+  const o=unfold[p.k];
+  const xx=p.bx+(p.x-p.bx)*o;
+  const yy=p.by+(p.y-p.by)*o;
+  const x=xx*c-yy*s,y=xx*s+yy*c;
+  const z=p.bz+(p.z-p.bz)*o;
   const d=y*st+z*ct, perspective=4/(4-d);
   const col=Math.round((cols-1)/2+x*scale*perspective);
-  const row=Math.round((rows-1)/2+(y*ct-z*st+.18*(1-opening))*scale*perspective*aspect);
+  const row=Math.round((rows-1)/2+(y*ct-z*st)*scale*perspective*aspect);
   if(col<0||row<0||col>=cols||row>=rows)continue;
   const idx=row*cols+col;
   if(d<=depth[idx])continue;
