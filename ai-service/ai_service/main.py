@@ -2,9 +2,11 @@
 
 import logging
 import os
+import re
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Header, UploadFile, File, Depends, Query
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .database import check_database
@@ -15,7 +17,7 @@ from .chunking import (
     create_document_chunks,
     list_document_chunks,
 )
-from .pdf_ingest import MAX_PDF_BYTES, InvalidDocument, MachineNotFound, extract_pdf, store_document
+from .pdf_ingest import MAX_PDF_BYTES, InvalidDocument, MachineNotFound, ParserBusy, extract_pdf, store_document
 from .embeddings import (
     DocumentNotChunked, EmbeddingModelConflict, InvalidEmbedding,
     index_document, get_embedding_status,
@@ -67,12 +69,18 @@ def require_internal_token(x_internal_token: str | None = Header(default=None)) 
 @app.post("/internal/machines/{machine_uid}/documents", dependencies=[Depends(require_internal_token)])
 async def upload_document(machine_uid: str, file: UploadFile = File(...)) -> dict:
     """Extrae y persiste texto por página, sin almacenar PDFs ni crear embeddings."""
-    if file.content_type not in ("application/pdf", "application/octet-stream"):
-        raise HTTPException(status_code=415, detail="unsupported_media_type")
     try:
+        if file.content_type not in ("application/pdf", "application/octet-stream"):
+            raise HTTPException(status_code=415, detail="unsupported_media_type")
+        if not re.fullmatch(r"[A-Z0-9-]{3,32}", machine_uid):
+            raise HTTPException(status_code=422, detail="invalid_machine_uid")
         data = await file.read(MAX_PDF_BYTES + 1)
-        doc = extract_pdf(data, file.filename or "")
-        document_id, created = store_document(machine_uid, doc)
+        doc = await run_in_threadpool(extract_pdf, data, file.filename or "")
+        document_id, created = await run_in_threadpool(store_document, machine_uid, doc)
+    except HTTPException:
+        raise
+    except ParserBusy:
+        raise HTTPException(status_code=429, detail="document_parser_busy", headers={"Retry-After": "5"}) from None
     except InvalidDocument as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except MachineNotFound:

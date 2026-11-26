@@ -1,4 +1,5 @@
 """Reject unauthorized and oversized internal requests before multipart parsing."""
+import asyncio
 import os
 import secrets
 from fastapi.responses import JSONResponse
@@ -13,6 +14,7 @@ class InternalSecurityMiddleware:
     def __init__(self, app, pdf_limit: int):
         self.app = app
         self.pdf_limit = pdf_limit
+        self.active_uploads = 0
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -53,28 +55,42 @@ class InternalSecurityMiddleware:
                 if length > maximum:
                     await reject(413, "request_too_large")
                     return
-                # Count actual ASGI bytes, including chunked bodies, before parsing.
-                body = bytearray()
-                while True:
-                    message = await receive()
-                    if message["type"] == "http.disconnect":
+                # Bound concurrent uploads before buffering or multipart parsing.
+                if upload and self.active_uploads >= 2:
+                    await reject(429, "document_parser_busy")
+                    return
+                if upload:
+                    self.active_uploads += 1
+                try:
+                    body = bytearray()
+                    try:
+                        async with asyncio.timeout(20):
+                            while True:
+                                message = await receive()
+                                if message["type"] == "http.disconnect":
+                                    return
+                                chunk = message.get("body", b"")
+                                if len(body) + len(chunk) > maximum:
+                                    await reject(413, "request_too_large")
+                                    return
+                                body.extend(chunk)
+                                if not message.get("more_body", False):
+                                    break
+                    except TimeoutError:
+                        await reject(408, "request_timeout")
                         return
-                    chunk = message.get("body", b"")
-                    if len(body) + len(chunk) > maximum:
-                        await reject(413, "request_too_large")
-                        return
-                    body.extend(chunk)
-                    if not message.get("more_body", False):
-                        break
-                replayed = False
+                    replayed = False
 
-                async def replay():
-                    nonlocal replayed
-                    if replayed:
-                        return await receive()
-                    replayed = True
-                    return {"type": "http.request", "body": bytes(body), "more_body": False}
+                    async def replay():
+                        nonlocal replayed
+                        if replayed:
+                            return await receive()
+                        replayed = True
+                        return {"type": "http.request", "body": bytes(body), "more_body": False}
 
-                await self.app(scope, replay, secure_send)
+                    await self.app(scope, replay, secure_send)
+                finally:
+                    if upload:
+                        self.active_uploads -= 1
                 return
         await self.app(scope, receive, secure_send)

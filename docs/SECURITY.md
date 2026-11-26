@@ -83,3 +83,6 @@ V12 y permisos de solo inserción, pruebas de acceso y de rechazo de mutaciones.
 
 ### 12.6B.6 — MFA de administradores
 Implementación TOTP, cifrado de secretos, versionado de sesiones, alta/reset local y pruebas de integración. Ver [MFA.md](MFA.md); validación pendiente. Producción exige MFA, los administradores necesitan enrolamiento previo.
+
+### 12.6B.7 — Protección documental
+Analizador PDF separado y acotado, rechazo de contenido activo, controles de concurrencia y pruebas. Ver [PDF-SECURITY.md](PDF-SECURITY.md), incluyendo límites y requisitos antes de producción. CI pendiente.

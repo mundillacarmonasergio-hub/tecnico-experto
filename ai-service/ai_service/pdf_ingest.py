@@ -2,22 +2,34 @@
 
 from dataclasses import dataclass
 from hashlib import sha256
-from io import BytesIO
-from pathlib import PurePath
+from pathlib import Path, PurePath
+import json
+import os
 import re
-
-from pypdf import PdfReader
+import subprocess
+import sys
+import tempfile
+import threading
+import unicodedata
 
 from .config import database_config
 
 MAX_PDF_BYTES = 5 * 1024 * 1024
 MAX_PAGES = 100
 MAX_PAGE_CHARS = 100_000
+MAX_TOTAL_CHARS = 1_000_000
+MAX_WORKER_OUTPUT = 8 * 1024 * 1024
+WORKER_TIMEOUT = 15
+_WORKER_SLOTS = threading.BoundedSemaphore(2)
 MACHINE_UID_PATTERN = re.compile(r"^[A-Z0-9-]{3,32}$")
 
 
 class InvalidDocument(ValueError):
     """Documento inválido, PDF sin texto o límites excedidos."""
+
+
+class ParserBusy(RuntimeError):
+    """All bounded parsing slots are in use."""
 
 
 class MachineNotFound(LookupError):
@@ -42,26 +54,72 @@ def extract_pdf(data: bytes, filename: str) -> ExtractedPdf:
         raise InvalidDocument("Nombre de archivo no válido")
     if len(filename) > 180 or not filename.lower().endswith(".pdf"):
         raise InvalidDocument("Se requiere un nombre PDF de hasta 180 caracteres")
+    if any(unicodedata.category(c).startswith("C") for c in filename):
+        raise InvalidDocument("Nombre de archivo no válido")
+    if not _WORKER_SLOTS.acquire(blocking=False):
+        raise ParserBusy()
     try:
-        reader = PdfReader(BytesIO(data), strict=True)
-        if reader.is_encrypted:
-            raise InvalidDocument("No se admiten PDFs cifrados")
-        total = len(reader.pages)
-        if not 1 <= total <= MAX_PAGES:
-            raise InvalidDocument("El PDF debe tener entre 1 y 100 páginas")
-        pages = []
-        for index, page in enumerate(reader.pages, start=1):
-            content = (page.extract_text() or "").strip()
-            if len(content) > MAX_PAGE_CHARS:
-                raise InvalidDocument("Una página supera los 100000 caracteres")
-            if content:
+        # Worker never receives DB credentials, internal tokens, or the parent environment.
+        # Use the current venv interpreter; -I ignores PYTHONPATH and user site packages.
+        with tempfile.TemporaryDirectory(prefix="tecnico-pdf-") as work:
+            with tempfile.TemporaryFile(dir=work) as output:
+                try:
+                    result = subprocess.run(
+                        [sys.executable, "-I", "-B", "-X", "utf8",
+                         str(Path(__file__).with_name("pdf_worker.py").resolve())],
+                        input=data, stdout=output, stderr=subprocess.DEVNULL,
+                        cwd=work, env={"PATH": os.defpath, "LANG": "C"},
+                        timeout=WORKER_TIMEOUT, check=False,
+                    )
+                except subprocess.TimeoutExpired:
+                    raise InvalidDocument("El PDF supera el tiempo de procesamiento") from None
+                if result.returncode != 0:
+                    raise InvalidDocument("El PDF supera los recursos de procesamiento o es inválido")
+                output.seek(0)
+                raw = output.read(MAX_WORKER_OUTPUT + 1)
+                if len(raw) > MAX_WORKER_OUTPUT:
+                    raise InvalidDocument("El PDF supera el límite de salida")
+        try:
+            parsed = json.loads(raw)
+            if "error" in parsed:
+                # Only fixed worker messages are permitted; never return arbitrary parser details.
+                allowed = {
+                    "PDF inválido", "No se admiten PDFs cifrados",
+                    "PDF structure too deep", "PDF structure too complex",
+                    "PDF contiene acciones activas, formularios o adjuntos",
+                    "PDF contiene contenido activo o referencias externas",
+                    "El PDF debe tener entre 1 y 100 páginas",
+                    "Una página supera los 100000 caracteres",
+                    "El texto contiene caracteres no admitidos",
+                    "El documento supera el límite total de texto",
+                    "El PDF no contiene texto extraíble; requiere OCR",
+                    "No se ha podido leer el PDF",
+                }
+                raise InvalidDocument(parsed["error"] if parsed["error"] in allowed else "No se ha podido leer el PDF")
+            total = parsed["page_count"]
+            if type(total) is not int or not 1 <= total <= MAX_PAGES:
+                raise ValueError()
+            pages = []
+            previous = 0
+            chars = 0
+            for index, content in parsed["pages"]:
+                if type(index) is not int or not previous < index <= total:
+                    raise ValueError()
+                if not isinstance(content, str) or not 1 <= len(content) <= MAX_PAGE_CHARS or "\x00" in content:
+                    raise ValueError()
+                chars += len(content)
+                if chars > MAX_TOTAL_CHARS:
+                    raise ValueError()
                 pages.append((index, content))
-    except InvalidDocument:
-        raise
-    except Exception as exc:
-        raise InvalidDocument("No se ha podido leer el PDF") from exc
-    if not pages:
-        raise InvalidDocument("El PDF no contiene texto extraíble; requiere OCR")
+                previous = index
+            if not pages:
+                raise ValueError()
+        except InvalidDocument:
+            raise
+        except (ValueError, TypeError, KeyError, AttributeError, UnicodeError):
+            raise InvalidDocument("No se ha podido leer el PDF") from None
+    finally:
+        _WORKER_SLOTS.release()
     return ExtractedPdf(
         filename=filename,
         sha256=sha256(data).hexdigest(),
