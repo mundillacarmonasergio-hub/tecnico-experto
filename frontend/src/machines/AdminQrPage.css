@@ -17,18 +17,17 @@
 
 /* QR imprimible: solo en la página de administración. */
 .machine-qr-section {
-  border-top: 1px solid #4b5563;
-  margin-top: 1.8rem;
-  padding-top: 1.5rem;
+  border: 0;
+  margin-top: 0;
+  padding-top: 0;
 }
-.machine-qr-section h2 { font-size: 1.25rem; margin: 0 0 .3rem; }
 .machine-qr-section > p { line-height: 1.5; }
 .machine-qr-label {
   background: white;
   color: #111827;
   border-radius: .75rem;
   padding: 1.25rem;
-  margin: 1rem auto;
+  margin: clamp(1.75rem, 5vw, 3rem) auto;
   width: min(100%, 330px);
   box-sizing: border-box;
   text-align: center;
