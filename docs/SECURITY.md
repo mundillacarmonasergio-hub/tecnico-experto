@@ -48,11 +48,28 @@ Estado: cambios de código preparados, **no certificados ni desplegados**. No ut
 ## Auditoría de dependencias — 12.6B.2
 
 - Evidencia previa (commit aac5719d8e74942a19445418110ef76c41c53968): [GitHub Actions, ejecución 45886108849](https://github.com/mundillacarmonasergio-hub/tecnico-experto/actions/runs/45886108849). 108 pruebas Java, 55 FastAPI, 8 analytics, frontend build/lint/QR correctos; npm audit 0 vulnerabilidades; ambos pip-audit sin vulnerabilidades conocidas. OWASP no pudo descargar datos NVD por clave API vacía. No equivale a una auditoría Java aprobada.
-- CI ahora audita Maven mediante OSV-Scanner v2.7.1 (incluidas dependencias transitivas según su soporte para pom.xml), sin clave NVD, además de npm y pip. En pull requests y pushes de main/feat/** se ejecutan los controles; la programación semanal se ejecutará desde la rama por defecto una vez fusionada. Los resultados de esta configuración nueva deben verificarse antes de declarar la fase terminada.
+- CI audita Maven mediante OSV-Scanner v2.7.1 sobre un SBOM CycloneDX de dependencias resueltas (incluyendo tests), sin clave NVD, además de npm y pip. En pull requests y pushes de main/feat/** se ejecutan los controles; la programación semanal se ejecutará desde la rama por defecto una vez fusionada. Los resultados de esta configuración nueva deben verificarse antes de declarar la fase terminada.
 - Ejecutar localmente desde la raíz con Docker iniciado:
-  `docker run --rm --mount "type=bind,source=$PWD/backend,target=/src,readonly" ghcr.io/google/osv-scanner:v2.7.1 scan source --lockfile=/src/pom.xml`.
+  Desde `backend`: generar el SBOM con `mvn org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom -DincludeTestScope=true -DoutputFormat=json -DoutputName=dependencies.cdx` y ejecutar `docker run --rm --mount "type=bind,source=$PWD/target,target=/src,readonly" ghcr.io/google/osv-scanner:v2.7.1 scan source --lockfile=/src/dependencies.cdx.json`.
 - OWASP se mantiene como auditoría adicional manual sobre main. Solicitar clave NVD en https://nvd.nist.gov/developers/request-an-api-key y guardarla como secreto de Actions llamado NVD_API_KEY, nunca en el repositorio ni en argumentos de línea de comandos con el valor visible. En local, una vez exportada de forma segura al entorno: `mvn -B org.owasp:dependency-check-maven:13.0.0:check -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -DfailBuildOnCVSS=7`.
 - No se eliminan dependencias funcionales ni se aplican actualizaciones forzadas. Pydantic se declara directamente porque el servicio lo importa; se utiliza la interfaz de respuestas de FastAPI. La reproducibilidad completa de Python requiere lockfiles por plataforma/entorno, que no se han generado en esta fase. Un resultado limpio solo cubre vulnerabilidades conocidas por los escáneres en la fecha y versiones analizadas.
 - Contenedores y análisis de código/secretos: se abordarán con escáneres específicos en 12.6B.3.
 
 Referencias: https://google.github.io/osv-scanner/supported-languages-and-lockfiles/ y https://dependency-check.github.io/DependencyCheck/dependency-check-maven/check-mojo.html
+
+### Resultado de validación del 26/11/2026
+
+- Bouncy Castle 1.84 presentaba GHSA-9pwp-9qqc-pr26 y GHSA-qp49-qgx5-5m26. Se actualizó a 1.85.
+- En el equipo de desarrollo, con commit 61e7b93: 108 pruebas Java superadas, 139 componentes CycloneDX analizados por OSV, resultado No issues found. [CI correspondiente](https://github.com/mundillacarmonasergio-hub/tecnico-experto/actions/runs/45900247517) terminó correctamente. OWASP/NVD continúa como comprobación adicional pendiente de credencial.
+
+## 12.6B.3 — Escaneo de secretos, código e imágenes
+
+Workflow `.github/workflows/security-deep.yml`:
+- Gitleaks 8.30.1, imagen fijada por digest, sin red durante el análisis, solo .git montado en lectura, historial alcanzable completo y hallazgos redactados al 100 %. No cubre commits irrecuperables ni archivos locales no versionados.
+- Semgrep Community Edition 1.187.0, reglas p/default, ejecución sin cuenta y métricas desactivadas, Java/Python/TS. Se usa como análisis estático disponible sin contratar Code Security. Reglas obtenidas del registro; no equivale a cobertura completa de CodeQL.
+- Trivy 0.72.0, analiza las imágenes de docker-compose.yml por referencia desde el registro para linux/amd64 y linux/arm64, sin montar el socket Docker, informa y falla por vulnerabilidades HIGH o CRITICAL (incluidas las que no tienen fix). No cubre imágenes futuras no declaradas ni el host. Se revisará cada resultado sin suprimir indiscriminadamente alertas.
+- CodeQL para Java, JS/TS, Python, preparado pero desactivado por defecto: repositorio privado, licencia no confirmada. Solo habilitar tras verificar disponibilidad en Settings > Advanced Security y definir variable de Actions ENABLE_CODEQL=true. No contratar ni cambiar visibilidad por este motivo.
+- No publicar credenciales ni logs con secretos; revocar cualquier credencial real encontrada antes de considerar limpieza de historial. No modificar historial automáticamente.
+- Estado: configuración subida, ejecución y revisión de hallazgos pendientes. Las herramientas no certifican seguridad absoluta.
+
+Referencias: https://github.com/gitleaks/gitleaks ; https://semgrep.dev/products/community-edition ; https://trivy.dev/docs/v0.72/ ; https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/configure-code-scanning/configuring-advanced-setup-for-code-scanning
