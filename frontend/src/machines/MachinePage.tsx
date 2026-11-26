@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { getMachine, MachineApiError, type Machine } from './api'
 import { IncidentPanel } from '../incidents/IncidentPanel'
+import { DowntimePanel } from './DowntimePanel'
 import './MachinePage.css'
 
 type Props = {
@@ -99,6 +100,8 @@ export function MachinePage({ accessToken, onRefresh, onLogout, loggingOut, logo
             <div><dt>Último mantenimiento</dt><dd>{display(visibleView.machine.lastMaintenance)}</dd></div>
           </dl>
 
+          <DowntimePanel key={'downtime-' + visibleView.machine.uid} uid={visibleView.machine.uid}
+            accessToken={accessToken} onRefresh={onRefresh} active={visibleView.machine.active} />
           <IncidentPanel key={visibleView.machine.uid} uid={visibleView.machine.uid}
             accessToken={accessToken} onRefresh={onRefresh} active={visibleView.machine.active} />
         </article>
