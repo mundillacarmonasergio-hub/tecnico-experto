@@ -1,0 +1,73 @@
+name: Container candidate evaluation
+on:
+  push:
+    branches: [main, 'feat/**']
+    paths:
+      - '.github/workflows/container-candidates.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Resolve official candidate image references
+        id: images
+        shell: bash
+        run: |
+          set -euo pipefail
+          resolve() {
+            local tag="$1" digest
+            digest="$(docker buildx imagetools inspect "$tag" | awk '$1 == "Digest:" {print $2; exit}')"
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            printf '%s@%s\n' "$tag" "$digest"
+          }
+          pg="$(resolve pgvector/pgvector:0.8.7-pg16-trixie)"
+          fw="$(resolve flyway/flyway:13.12.1-alpine)"
+          printf 'postgres=%s\nflyway=%s\n' "$pg" "$fw" >> "$GITHUB_OUTPUT"
+          printf 'PostgreSQL candidate: %s\nFlyway candidate: %s\n' "$pg" "$fw"
+      - name: Audit both candidates without ignoring unfixed CVEs
+        env:
+          PG_IMAGE: ${{ steps.images.outputs.postgres }}
+          FW_IMAGE: ${{ steps.images.outputs.flyway }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          status=0
+          for img in "$PG_IMAGE" "$FW_IMAGE"; do
+            docker run --rm ghcr.io/aquasecurity/trivy:0.72.0 image \
+              --image-src remote --platform "$PLATFORM" --scanners vuln \
+              --severity HIGH,CRITICAL --exit-code 1 "$img" || status=1
+          done
+          exit "$status"
+      - name: Test initialization and Flyway migration on disposable runner
+        if: always() && steps.images.outcome == 'success' && matrix.platform == 'linux/amd64'
+        env:
+          PG_IMAGE: ${{ steps.images.outputs.postgres }}
+          FW_IMAGE: ${{ steps.images.outputs.flyway }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DB_NAME=tecnico_candidate DB_OWNER_USER=candidate_owner DB_APP_USER=candidate_app DB_PORT=15432
+          export DB_OWNER_PASSWORD="$(openssl rand -hex 24)"
+          export DB_APP_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$DB_OWNER_PASSWORD"
+          echo "::add-mask::$DB_APP_PASSWORD"
+          override="$RUNNER_TEMP/candidate-compose.yml"
+          printf 'services:\n  postgres:\n    image: %s\n  flyway:\n    image: %s\n' "$PG_IMAGE" "$FW_IMAGE" > "$override"
+          compose=(docker compose --env-file /dev/null -p "security-candidate-${GITHUB_RUN_ID}" -f docker-compose.yml -f "$override")
+          # Cleanup applies ONLY to this uniquely named disposable CI project.
+          trap '"${compose[@]}" down -v --remove-orphans' EXIT
+          "${compose[@]}" up -d --wait postgres
+          "${compose[@]}" run --rm flyway migrate
+          "${compose[@]}" run --rm flyway validate
+          "${compose[@]}" exec -T postgres psql -U "$DB_OWNER_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 \
+            -c "SELECT current_setting('server_version'), extversion FROM pg_extension WHERE extname='vector';" \
+            -c "SELECT count(*) FROM public.flyway_schema_history WHERE success;"
