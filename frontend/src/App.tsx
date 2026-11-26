@@ -182,9 +182,6 @@ function Dashboard({
           <div className="workspace-icon workspace-icon--brand"><WorkspaceIcon kind="brand" /></div>
           <h1>Panel principal</h1>
         </div>
-        <p className="dashboard-subtitle">
-          Escanea el QR de una máquina o introduce su código para acceder a su ficha.
-        </p>
         <p role="status" className={`dashboard-session dashboard-session--${verification}`}>
           {verification === 'checking' && 'Comprobando sesión…'}
           {verification === 'verified' && 'Sesión verificada'}
