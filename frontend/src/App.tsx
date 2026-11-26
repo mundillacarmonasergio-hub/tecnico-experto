@@ -26,6 +26,15 @@ import { ParticipationReminders } from './incidents/ParticipationReminders'
 import { SplashScreen } from './SplashScreen'
 import './App.css'
 
+function WorkspaceIcon({ kind }: { kind: 'brand' | 'machine' | 'admin' | 'logout' }) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {kind === 'brand' && <><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="m3 7 9 5 9-5M12 12v10M7.5 4.5l9 5"/></>}
+    {kind === 'machine' && <><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 8h10M7 12h4M7 16h2M15 13l2 3 2-3"/></>}
+    {kind === 'admin' && <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></>}
+    {kind === 'logout' && <><path d="M10 17l5-5-5-5M15 12H3M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></>}
+  </svg>
+}
+
 function Login({
   onAuthenticated,
   notice,
@@ -61,9 +70,13 @@ function Login({
   }
 
   return (
-    <main className="panel">
-      <h1>Técnico Experto</h1>
-      <p>Accede al sistema de asistencia industrial.</p>
+    <main className="panel login-panel">
+      <header className="login-header">
+        <div className="workspace-icon workspace-icon--brand"><WorkspaceIcon kind="brand" /></div>
+        <p className="workspace-eyebrow">ASISTENCIA INDUSTRIAL</p>
+        <h1>Técnico Experto</h1>
+        <p className="login-subtitle">Inicia sesión para acceder a tu área de trabajo.</p>
+      </header>
       {notice && <p role="alert" className="error">{notice}</p>}
 
       <form onSubmit={handleSubmit} className="login-form">
@@ -72,6 +85,7 @@ function Login({
           id="username"
           value={username}
           onChange={(event) => setUsername(event.target.value)}
+          placeholder="Tu usuario"
           autoComplete="username"
           required
         />
@@ -82,6 +96,7 @@ function Login({
           type="password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
+          placeholder="Tu contraseña"
           autoComplete="current-password"
           required
         />
@@ -163,7 +178,10 @@ function Dashboard({
   return (
     <main className="panel dashboard-panel">
       <header className="dashboard-header">
-        <p className="dashboard-eyebrow">TÉCNICO EXPERTO · ÁREA DE TRABAJO</p>
+        <div className="workspace-brand-row">
+          <div className="workspace-icon workspace-icon--brand"><WorkspaceIcon kind="brand" /></div>
+          <p className="dashboard-eyebrow">TÉCNICO EXPERTO · ÁREA DE TRABAJO</p>
+        </div>
         <h1>Panel principal</h1>
         <p className="dashboard-subtitle">
           Escanea el QR de una máquina o introduce su código para acceder a su ficha.
@@ -178,9 +196,9 @@ function Dashboard({
       {openingUid ? (
         <MachineOpening uid={openingUid} method="manual" />
       ) : (
-        <>
+        <div className={'dashboard-tools' + (isAdmin ? ' dashboard-tools--admin' : '')}>
       <section className="machine-access" aria-label="Acceso a máquinas">
-        <h2>Consultar una máquina</h2>
+        <div className="workspace-card-heading"><div className="workspace-icon"><WorkspaceIcon kind="machine" /></div><div><h2>Consultar una máquina</h2><p>Accede a su ficha e incidencias.</p></div></div>
         <Link className="dashboard-scan-link" to="/scan">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
             <path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M3 12h18" />
@@ -217,18 +235,17 @@ function Dashboard({
 
       {isAdmin && (
         <section className="machine-access dashboard-admin" aria-label="Administración del sistema">
-          <h2>Administración del sistema</h2>
-          <p>Gestiona usuarios, maquinaria e incidencias desde el panel de administración.</p>
+          <div className="workspace-card-heading"><div className="workspace-icon"><WorkspaceIcon kind="admin" /></div><div><h2>Administración del sistema</h2><p>Gestiona usuarios, maquinaria e incidencias.</p></div></div>
           <Link className="dashboard-admin-link" to="/admin">Acceder al panel de administración <span aria-hidden="true">→</span></Link>
         </section>
       )}
-        </>
+        </div>
       )}
 
       <footer className="dashboard-logout">
         {logoutError && <p role="alert" className="error">{logoutError}</p>}
         <button type="button" onClick={onLogout} disabled={loggingOut}>
-          {loggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
+          <WorkspaceIcon kind="logout" />{loggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
         </button>
       </footer>
     </main>
