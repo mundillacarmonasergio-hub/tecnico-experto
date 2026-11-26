@@ -61,14 +61,33 @@ public class DowntimeService {
     // El llamador adquiere el bloqueo de máquina antes de insertar la incidencia.
     // La parada, la incidencia y el vínculo se confirman en la misma transacción.
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public void linkNewIncident(Machine machine, UUID incidentId, UUID actor, String symptom) {
+    public DowntimeResponse linkNewIncident(Machine machine, UUID incidentId, UUID actor, String symptom) {
         requireEnabled(actor);
         if (!machine.isActive()) throw new ConflictException("Máquina inactiva");
         var existing = downtimes.findByMachineIdAndEndedAtIsNull(machine.getId());
         UUID downtimeId = existing.map(MachineDowntime::getId)
                 .orElseGet(() -> start(machine.getUid(), actor, new StartDowntimeRequest(null, symptom)).id());
-        jdbc.update("INSERT INTO downtime_incidents (downtime_id, incident_id, machine_id, linked_by) VALUES (?, ?, ?, ?)",
+        jdbc.update("INSERT INTO downtime_incidents (downtime_id, incident_id, machine_id, linked_by) VALUES (?, ?, ?, ?) ON CONFLICT (downtime_id, incident_id) DO NOTHING",
                 downtimeId, incidentId, machine.getId(), actor);
+        return DowntimeResponse.from(downtimes.findById(downtimeId).orElseThrow(), machine.getUid());
+    }
+
+    @Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public Optional<DowntimeResponse> linked(UUID incidentId, String uid) {
+        return downtimes.findLatestLinked(incidentId).map(d -> DowntimeResponse.from(d, uid));
+    }
+
+    // Solo termina la parada vinculada a esta incidencia, nunca una posterior sin vínculo.
+    // La confirmación de producción y el fin de la parada se guardan juntos.
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void finishLinked(UUID incidentId, UUID actor, Instant now, String note) {
+        downtimes.findLatestLinked(incidentId).filter(d -> d.getEndedAt() == null).ifPresent(d -> {
+            Instant end = now.truncatedTo(ChronoUnit.MICROS);
+            if (end.isBefore(d.getStartRecordedAt())) {
+                throw new ConflictException("La hora del servidor es anterior al registro de parada");
+            }
+            d.finish(actor, end, note);
+        });
     }
 
     @Transactional(readOnly = true)
