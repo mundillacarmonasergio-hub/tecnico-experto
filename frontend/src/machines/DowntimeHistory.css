@@ -1,0 +1,25 @@
+.downtime-history-uid { display: inline-block; margin-left: .5rem; font-size: .78rem; color: #aebed2; font-weight: 500; }
+.downtime-history-filters { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: .75rem; align-items: end; }
+.downtime-history-filters label { display: grid; gap: .35rem; min-width: 0; font-size: .82rem; color: #b6c5d7; }
+.downtime-history-filters input { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; background: #202c3d; border: 1px solid #64748b; border-radius: .5rem; color: #f8fafc; font: inherit; color-scheme: dark; padding: .6rem; }
+.downtime-history-filters input:focus-visible { outline: 2px solid #7895ba; outline-offset: 2px; }
+.downtime-history-list { display: grid; gap: .7rem; margin: .8rem 0 0; padding: 0; list-style: none; }
+.downtime-history-row { display: grid; gap: .8rem; background: #182233; border: 1px solid #475569; border-radius: .75rem; padding: 1rem; min-width: 0; }
+.downtime-history-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; }
+.downtime-history-status { border: 1px solid; border-radius: .4rem; padding: .25rem .55rem; font-size: .77rem; font-weight: 600; }
+.downtime-history-active { background: #452631; color: #fecaca; border-color: #9f474e; }
+.downtime-history-ended { background: #174235; color: #bbf7d0; border-color: #3b7563; }
+.downtime-history-duration { font-size: 1.35rem; font-weight: 650; font-variant-numeric: tabular-nums; color: #f1f5f9; }
+.downtime-history-details { margin: 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; }
+.downtime-history-details dt, .downtime-history-note > span { font-size: .76rem; color: #aebed2; }
+.downtime-history-details dd { margin: .2rem 0 0; font-size: .87rem; overflow-wrap: anywhere; }
+.downtime-history-details dd.downtime-history-person { color: #b6c5d7; font-size: .76rem; }
+.downtime-history-note { min-width: 0; padding: .65rem .75rem; background: #111827; border-radius: .55rem; }
+.downtime-history-note p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .87rem; margin-top: .25rem; }
+@container admin-office (max-width: 600px) {
+  .downtime-history-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .downtime-history-filters button { grid-column: 1 / -1; }
+}
+@container admin-office (max-width: 360px) {
+  .downtime-history-details, .downtime-history-filters { grid-template-columns: minmax(0,1fr); }
+}
