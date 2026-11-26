@@ -104,7 +104,7 @@ button:disabled { cursor: not-allowed; }
 .machine-qr-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .machine-qr-feedback { margin-top: .9rem; }
 .admin-office { margin: 1rem auto; max-width: 1100px; }
-.admin-header { padding-bottom: 1.25rem; margin-bottom: 1.25rem; }
+.admin-header { padding-bottom: 0; margin-bottom: 1.25rem; }
 .admin-navigation { padding: .45rem; border: 1px solid #475569; border-radius: .8rem; background: #111827; gap: .45rem; }
 .admin-office .admin-navigation button { border-color: transparent; background: transparent; }
 .admin-office .admin-navigation button[aria-pressed="true"] { color: #f8fafc; background: var(--workspace-primary); border-color: var(--workspace-accent-border); }
