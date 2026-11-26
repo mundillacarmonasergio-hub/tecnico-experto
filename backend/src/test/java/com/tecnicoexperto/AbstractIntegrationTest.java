@@ -104,6 +104,12 @@ public abstract class AbstractIntegrationTest {
         return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    protected HttpResponse<String> delete(String path, String token) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).DELETE();
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     protected static String tokenFrom(HttpResponse<String> response) {
         return field(response, "accessToken");
     }

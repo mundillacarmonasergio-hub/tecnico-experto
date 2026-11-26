@@ -67,6 +67,27 @@ public class UserService {
         }
     }
 
+    @Transactional
+    public void delete(UUID id) {
+        User user = users.findById(id).orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
+        if (user.getRole() == Role.ADMIN && user.isEnabled()) {
+            throw new ConflictException("Desactiva primero la otra cuenta de administrador");
+        }
+        try {
+            users.delete(user);
+            users.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflictException("El usuario tiene historial asociado. Desactívalo para conservar los datos.");
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<User> list(int page, int size) {
+        return users.findAll(org.springframework.data.domain.PageRequest.of(
+                Math.max(0, page), Math.min(50, Math.max(1, size)),
+                org.springframework.data.domain.Sort.by("username")));
+    }
+
     @Transactional(readOnly = true)
     public Optional<User> findByUsername(String username) {
         return users.findByUsername(normalize(username));

@@ -1,0 +1,22 @@
+.splash-screen { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: hidden; background: #050306; color: #fff0f7; text-align: center; opacity: 1; transition: opacity .45s ease; }
+.splash-screen.splash-screen-leaving { opacity: 0; pointer-events: none; }
+.splash-bloom { display: block; --bloom-size: min(96vw, 88dvh, 850px); width: var(--bloom-size); height: var(--bloom-size); grid-area: 1 / 1; }
+.splash-brand { grid-area: 1 / 1; visibility: hidden; pointer-events: none; padding: 1rem; }
+.splash-brand-visible { visibility: visible; animation: splash-brand-burst .85s cubic-bezier(.18,.8,.22,1) both; transform-origin: 50% 38%; }
+.splash-brand h1 { color: #fff0f7; font-size: clamp(1.7rem, 6vw, 2.55rem); margin: 0 0 .75rem; line-height: 1.2; }
+.splash-brand h1 { display: flex; justify-content: center; flex-wrap: wrap; gap: .12em .25em; }
+.splash-word { display: inline-flex; white-space: nowrap; }
+.splash-letter { display: inline-block; opacity: 0; }
+.splash-brand-visible .splash-letter { animation: splash-letter-in .65s cubic-bezier(.2,.75,.25,1) both; }
+.splash-brand p { color: #e9a5c7; font-size: .9rem; opacity: 0; }
+.splash-brand-visible p { animation: splash-subtitle-in .7s ease .8s both; }
+@keyframes splash-brand-burst { 0% { opacity: 0; transform: scale(.14); } 35% { opacity: 1; } 78% { transform: scale(1.025); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes splash-letter-in { from { opacity: 0; transform: scale(.65) translateY(.2em); filter: blur(5px); color: #ffdc74; text-shadow: 0 0 18px #f3c34a; } to { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); color: #fff0f7; text-shadow: none; } }
+@keyframes splash-subtitle-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes splash-opacity-in { from { opacity: 0; } to { opacity: 1; } }
+.splash-skip-area { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; border: 0; margin: 0; padding: 0; border-radius: 0; background: transparent; box-shadow: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.splash-skip-area:hover, .splash-skip-area:active { background: transparent; box-shadow: none; }
+.splash-skip-area:focus { outline: none; }
+.splash-skip-area:focus-visible { outline: 1px solid transparent; }
+.splash-screen-leaving .splash-skip-area { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .splash-brand-visible, .splash-brand-visible .splash-letter, .splash-brand-visible p { animation-name: splash-opacity-in; } }

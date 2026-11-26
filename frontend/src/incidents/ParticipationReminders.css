@@ -1,0 +1,11 @@
+.participation-reminder { width: min(440px, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); box-sizing: border-box; overflow: auto; border: 1px solid #5b7499; border-radius: 1rem; padding: 1.5rem; background: #182233; color: #f8fafc; text-align: center; }
+.participation-reminder::backdrop { background: #020617bb; }
+.participation-reminder h2 { color: #f8fafc; font-size: 1.25rem; margin-bottom: 1rem; }
+.participation-reminder p { margin: .8rem 0; line-height: 1.5; overflow-wrap: anywhere; }
+.reminder-machine { color: #93c5fd; font-weight: 650; }
+.reminder-countdown { font-size: 2rem; font-variant-numeric: tabular-nums; color: #bfdbfe; margin: 1rem 0; }
+.participation-reminder button { width: 100%; min-height: 48px; border: 1px solid #5b7499; border-radius: .65rem; background: #28364e; color: #f8fafc; padding: .75rem; margin: .4rem 0; font: inherit; cursor: pointer; }
+.participation-reminder button.reminder-leave { background: transparent; border-color: #9f474e; color: #fca5a5; }
+.participation-reminder button:disabled { opacity: .5; cursor: not-allowed; }
+.participation-reminder small { display: block; margin-top: 1rem; color: #cbd5e1; }
+.reminder-error { color: #fca5a5; }

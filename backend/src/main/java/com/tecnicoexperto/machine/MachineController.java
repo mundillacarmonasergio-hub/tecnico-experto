@@ -9,6 +9,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import com.tecnicoexperto.user.UserService;
+import com.tecnicoexperto.user.Role;
+import java.util.UUID;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -30,8 +34,11 @@ public class MachineController {
 
     private final MachineService machines;
 
-    MachineController(MachineService machines) {
+    private final UserService users;
+
+    MachineController(MachineService machines, UserService users) {
         this.machines = machines;
+        this.users = users;
     }
 
     // lo que abre el QR
@@ -81,6 +88,17 @@ public class MachineController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> activate(@PathVariable String uid) {
         machines.setActive(uid, true);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{uid}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> delete(@PathVariable String uid, @AuthenticationPrincipal Jwt jwt) {
+        if (users.findById(UUID.fromString(jwt.getSubject()))
+                .filter(u -> u.isEnabled() && u.getRole() == Role.ADMIN).isEmpty()) {
+            throw new org.springframework.security.access.AccessDeniedException("Administrador no autorizado");
+        }
+        machines.delete(uid);
         return ResponseEntity.noContent().build();
     }
 

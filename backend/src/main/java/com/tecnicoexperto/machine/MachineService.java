@@ -85,6 +85,17 @@ public class MachineService {
         machines.saveAndFlush(machine);
     }
 
+    @Transactional
+    public void delete(String uid) {
+        Machine machine = get(uid, true);
+        try {
+            machines.delete(machine);
+            machines.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflictException("La máquina tiene incidencias o documentación asociada. Desactívala para conservar los datos.");
+        }
+    }
+
     private static void checkDates(LocalDate installDate, LocalDate lastMaintenance) {
         if (installDate != null && lastMaintenance != null && lastMaintenance.isBefore(installDate)) {
             throw new BadRequestException("El último mantenimiento no puede ser anterior a la instalación");

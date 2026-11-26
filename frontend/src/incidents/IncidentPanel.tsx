@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { incidentRequest, type Incident, type IncidentMessage, type Page } from './api'
+import { incidentRequest, type Incident, type IncidentMessage, type Page, type Participant } from './api'
 import './IncidentPanel.css'
 
 type Props = {
@@ -10,113 +10,230 @@ type Props = {
 }
 
 export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
-  const [incidents, setIncidents] = useState<Incident[]>([])
+  const [privileged, setPrivileged] = useState(false)
+  const [actorId, setActorId] = useState<string | null>(null)
+  const [history, setHistory] = useState<Incident[]>([])
+  const [open, setOpen] = useState<Incident[]>([])
   const [selected, setSelected] = useState<string | null>(null)
-  const [messages, setMessages] = useState<IncidentMessage[]>([])
   const [symptom, setSymptom] = useState('')
-  const [messageText, setMessageText] = useState('')
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [sending, setSending] = useState(false)
-  const [hasMore, setHasMore] = useState(false)
-
+  const [busy, setBusy] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const [more, setMore] = useState(false)
   const request = useCallback(<T,>(path: string, method: 'GET' | 'POST' = 'GET', body?: object) =>
     incidentRequest<T>(path, accessToken, onRefresh, method, body), [accessToken, onRefresh])
-
-  const loadIncidents = useCallback(async () => {
-    const page = await request<Page<Incident>>(`/api/machines/${encodeURIComponent(uid)}/incidents?size=50`)
-    setIncidents(page.content)
-    setHasMore(page.totalPages > 1)
-  }, [request, uid])
-
-  const loadMessages = useCallback(async (id: string) => {
-    const page = await request<Page<IncidentMessage>>(`/api/incidents/${encodeURIComponent(id)}/messages?size=50`)
-    setMessages(page.content)
-  }, [request])
+  const base = '/api/machines/' + encodeURIComponent(uid) + '/incidents'
 
   useEffect(() => {
     let cancelled = false
-    void request<Page<Incident>>(`/api/machines/${encodeURIComponent(uid)}/incidents?size=50`)
-      .then(page => { if (!cancelled) { setIncidents(page.content); setHasMore(page.totalPages > 1) } })
-      .catch(err => { if (!cancelled) setError(err instanceof Error ? err.message : 'Error de conexión') })
+    void (async () => {
+      try {
+        const profile = await request<{ id: string; role: string }>('/api/users/me')
+        const past = await request<Page<Incident>>(base + '?size=50')
+        const current = active ? await request<Page<Incident>>(base + '/active?size=50') : null
+        if (!cancelled) {
+          setActorId(profile.id)
+          setPrivileged(profile.role === 'ADMIN' || profile.role === 'TECNICO')
+          setHistory(past.content)
+          setOpen(current?.content ?? [])
+          setMore(past.totalPages > 1 || (current?.totalPages ?? 0) > 1)
+        }
+      } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : 'Error de conexión') }
+    })()
     return () => { cancelled = true }
-  }, [request, uid])
-
-  useEffect(() => {
-    if (!selected) return
-    let cancelled = false
-    void request<Page<IncidentMessage>>(`/api/incidents/${encodeURIComponent(selected)}/messages?size=50`)
-      .then(page => { if (!cancelled) setMessages(page.content) })
-      .catch(err => { if (!cancelled) setError(err instanceof Error ? err.message : 'Error de conexión') })
-    return () => { cancelled = true }
-  }, [request, selected])
+  }, [request, base, active, revision])
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!symptom.trim() || loading) return
-    setLoading(true); setError('')
+    if (busy || !symptom.trim()) return
+    setBusy(true); setError('')
     try {
-      const created = await request<Incident>(`/api/machines/${encodeURIComponent(uid)}/incidents`, 'POST', { symptomText: symptom.trim() })
-      setSymptom('')
-      await loadIncidents()
-      setSelected(created.id)
-    } catch (err) { setError(err instanceof Error ? err.message : 'No se pudo registrar la incidencia') }
-    finally { setLoading(false) }
+      const item = await request<Incident>(base, 'POST', { symptomText: symptom.trim() })
+      setHistory(previous => [item, ...previous.filter(i => i.id !== item.id)])
+      setSymptom(''); setSelected(item.id); setRevision(v => v + 1)
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo crear la incidencia') }
+    finally { setBusy(false) }
   }
 
-  async function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!selected || !messageText.trim() || sending) return
-    setSending(true); setError('')
+  async function join(id: string) {
+    if (busy) return
+    setBusy(true); setError('')
     try {
-      await request<IncidentMessage>(`/api/incidents/${encodeURIComponent(selected)}/messages`, 'POST', { content: messageText.trim() })
-      setMessageText('')
-      await loadMessages(selected)
-    } catch (err) { setError(err instanceof Error ? err.message : 'No se pudo enviar el mensaje') }
-    finally { setSending(false) }
+      await request('/api/incidents/' + encodeURIComponent(id) + '/participants/join', 'POST', {})
+      const item = await request<Incident>('/api/incidents/' + encodeURIComponent(id))
+      setHistory(previous => [item, ...previous.filter(i => i.id !== item.id)])
+      setSelected(id); setRevision(v => v + 1)
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo incorporar') }
+    finally { setBusy(false) }
   }
 
-  const selectedIncident = incidents.find(item => item.id === selected)
-  return (
-    <section className="incident-panel" aria-labelledby="incident-title">
-      <h2 id="incident-title">Incidencias y asistencia</h2>
-      <p>Registra una avería y consulta sus mensajes. Las respuestas simuladas no son instrucciones técnicas.</p>
-      {error && <p role="alert" className="incident-error">{error}</p>}
-      {active && <form className="incident-form" onSubmit={event => void create(event)}>
-        <label htmlFor="incident-symptom">Describir nueva incidencia</label>
+  useEffect(() => {
+    const refresh = () => setRevision(v => v + 1)
+    window.addEventListener('incident-participation-changed', refresh)
+    const timer = window.setInterval(refresh, 15000)
+    return () => { window.removeEventListener('incident-participation-changed', refresh); window.clearInterval(timer) }
+  }, [])
+
+  const visibleHistory = history.filter(i => !open.some(o => o.id === i.id))
+  function renderIncident(i: Incident, canRead: boolean) {
+    const expanded = selected === i.id
+    return <div className="incident-entry" key={i.id}>
+      <button className="incident-toggle" type="button" aria-expanded={expanded}
+        disabled={busy} onClick={() => { setSelected(expanded ? null : i.id); setError('') }}>
+        <strong>{i.status.replace('_', ' ')} · {new Date(i.openedAt).toLocaleString('es-ES')}</strong>
+        <span>{i.symptomText}</span>
+        <span className="incident-chevron" aria-hidden="true">{expanded ? '▴' : '▾'}</span>
+      </button>
+      {expanded && (canRead
+        ? <IncidentConversation key={i.id} incident={i} request={request}
+          machineActive={active} revision={revision} actorId={actorId} privileged={privileged} />
+        : <div className="incident-join"><p>Incorpórate para acceder al chat y registrar tu intervención.</p>
+          <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={() => void join(i.id)}>Incorporarme</button></div>)}
+    </div>
+  }
+  return <section className="incident-panel" aria-labelledby="incident-title">
+    <h2 id="incident-title">Incidencias y asistencia</h2>
+    {error && <p role="alert" className="incident-error">{error}</p>}
+    <button className="incident-btn incident-btn--refresh" type="button" disabled={busy} onClick={() => { setError(''); setRevision(v => v + 1) }}>Actualizar incidencias</button>
+    {active && <>
+      <h3>Incidencias activas de la máquina</h3>
+      <p className="incident-list-intro">Si la avería ya está registrada, incorpórate en lugar de crear otra.</p>
+      {open.length === 0 && <p>No hay incidencias activas en el listado.</p>}
+      <div className="incident-list">{open.map(i => renderIncident(i, history.some(h => h.id === i.id)))}</div>
+      <form className="incident-form" onSubmit={event => void create(event)}>
+        <label htmlFor="incident-symptom">Describir una avería diferente</label>
         <textarea id="incident-symptom" rows={3} maxLength={2000} required value={symptom}
-          onChange={event => setSymptom(event.target.value)} placeholder="Describe los síntomas observados" />
-        <button type="submit" disabled={loading}>{loading ? 'Registrando...' : 'Registrar incidencia'}</button>
-      </form>}
-      <h3>Historial de incidencias</h3>
-      {incidents.length === 0 && <p>Todavía no hay incidencias visibles.</p>}
-      <div className="incident-list">
-        {incidents.map(incident => (
-          <button key={incident.id} type="button" aria-pressed={selected === incident.id}
-            onClick={() => { setSelected(incident.id); setMessages([]); setError('') }}>
-            <strong>{incident.status.replace('_', ' ')}</strong> · {new Date(incident.openedAt).toLocaleString('es-ES')}
-            <span>{incident.symptomText}</span>
-          </button>
-        ))}
-      </div>
-      {hasMore && <p className="incident-note">Mostrando las 50 incidencias más recientes. La paginación completa se añadirá en una mejora posterior.</p>}
-      {selectedIncident && <div className="incident-chat">
-        <h3>Conversación de la incidencia</h3>
-        <p>Estado: <strong>{selectedIncident.status.replace('_', ' ')}</strong></p>
-        {messages.length === 0 && <p>Aún no hay mensajes.</p>}
-        <ol className="incident-messages">
-          {messages.map(message => <li key={message.id}>
-            <strong>{message.role === 'USER' ? 'Operario/técnico' : message.role === 'ASSISTANT' ? 'Respuesta simulada' : 'Sistema'}</strong>
-            <p>{message.content}</p>
-          </li>)}
-        </ol>
-        {selectedIncident.status !== 'CERRADA' && <form className="incident-form" onSubmit={event => void send(event)}>
-          <label htmlFor="incident-message">Nuevo mensaje</label>
-          <textarea id="incident-message" rows={3} maxLength={8000} required
-            value={messageText} onChange={event => setMessageText(event.target.value)} />
-          <button type="submit" disabled={sending}>{sending ? 'Enviando...' : 'Enviar mensaje'}</button>
-        </form>}
-      </div>}
-    </section>
+          onChange={event => setSymptom(event.target.value)} />
+        <button className="incident-btn incident-btn--primary" type="submit" disabled={busy}>Registrar nueva incidencia</button>
+      </form>
+    </>}
+    <h3>Otras incidencias visibles</h3>
+    <div className="incident-list">{visibleHistory.map(i => renderIncident(i, true))}</div>
+    {visibleHistory.length === 0 && <p>No hay otras incidencias visibles.</p>}
+    {more && <p className="incident-note">Se muestran hasta 50 incidencias por listado.</p>}
+  </section>
+}
+
+type Request = <T>(path: string, method?: 'GET' | 'POST', body?: object) => Promise<T>
+
+function IncidentConversation({ incident, request, machineActive, revision, actorId, privileged }: {
+  incident: Incident; request: Request; machineActive: boolean; revision: number; actorId: string | null; privileged: boolean
+}) {
+  const [participants, setParticipants] = useState<Participant[]>([])
+  const [messages, setMessages] = useState<IncidentMessage[]>([])
+  const [status, setStatus] = useState(incident.status)
+  const [production, setProduction] = useState(incident.productionConfirmedAt)
+  const [productionNote, setProductionNote] = useState(incident.productionConfirmationNote)
+  const [showConfirmation, setShowConfirmation] = useState(false)
+  const [note, setNote] = useState('')
+  const [closureReason, setClosureReason] = useState(incident.closureReason)
+  const [messageText, setMessageText] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [reload, setReload] = useState(0)
+  const [more, setMore] = useState(false)
+  const base = '/api/incidents/' + encodeURIComponent(incident.id)
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const detail = await request<Incident>(base)
+        const people = await request<Participant[]>(base + '/participants')
+        const first = await request<Page<IncidentMessage>>(base + '/messages?size=50')
+        const last = first.totalPages > 1
+          ? await request<Page<IncidentMessage>>(base + '/messages?size=50&page=' + (first.totalPages - 1)) : first
+        if (!cancelled) {
+          setProduction(detail.productionConfirmedAt); setProductionNote(detail.productionConfirmationNote); setStatus(detail.status); setClosureReason(detail.closureReason); setParticipants(people); setMessages(last.content)
+          setMore(first.totalPages > 1); setReady(true)
+        }
+      } catch (e) {
+        if (!cancelled) { setReady(false); setError(e instanceof Error ? e.message : 'Error de conexión') }
+      }
+    })()
+    return () => { cancelled = true }
+  }, [base, request, revision, reload])
+
+  const own = participants.find(p => p.own)
+  const canAct = ready && machineActive && status !== 'CERRADA'
+  async function action(path: string, body: object = {}, sent = false) {
+    if (busy) return
+    setBusy(true); setError('')
+    try {
+      await request(base + path, 'POST', body)
+      if (sent) setMessageText('')
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar la acción') }
+    finally { setReady(false); setReload(v => v + 1); setBusy(false) }
+  }
+  const canConfirm = ready && machineActive && !production && (
+    (status !== 'CERRADA' && (own || privileged)) ||
+    (status === 'CERRADA' && (closureReason === 'INACTIVIDAD' || closureReason === 'SIN_PARTICIPANTES'))
   )
+  async function confirmProduction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy || !canConfirm || !note.trim()) return
+    setBusy(true); setError('')
+    try {
+      const detail = await request<Incident>(base + '/confirm-production', 'POST', { note: note.trim() })
+      setProduction(detail.productionConfirmedAt); setProductionNote(detail.productionConfirmationNote)
+      setStatus(detail.status); setClosureReason(detail.closureReason)
+      setShowConfirmation(false); setNote('')
+      window.dispatchEvent(new Event('incident-participation-changed'))
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo confirmar la reparación') }
+    finally { setBusy(false); setReload(v => v + 1) }
+  }
+  function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (canAct && own && messageText.trim()) void action('/messages', { content: messageText.trim() }, true)
+  }
+
+  return <div className="incident-chat">
+    <h3>Conversación compartida</h3>
+    <p className="incident-description">{incident.symptomText}</p>
+    <p className="incident-current-status">ESTADO: <strong>{status.replace('_', ' ')}</strong></p>
+    {!production && status === 'CERRADA' && (closureReason === 'INACTIVIDAD' || closureReason === 'SIN_PARTICIPANTES') && <p className="incident-note">Cerrada sin resolución confirmada. No se ha confirmado la vuelta a producción.</p>}
+    {error && <p role="alert" className="incident-error">{error}</p>}
+    <button className="incident-btn incident-btn--refresh" type="button" disabled={busy} onClick={() => { setError(''); setReload(v => v + 1) }}>Actualizar conversación</button>
+    {!ready && <p role="status">Información pendiente de actualización.</p>}
+    <h4 className="incident-people-title">Participantes activos ({participants.length})</h4>
+    <ul className="incident-people">{participants.map(p => <li key={p.id}>
+      <strong>{p.displayName ?? 'Usuario'}</strong>{p.own ? ' (tú)' : ''}
+      <span> Desde {new Date(p.joinedAt).toLocaleString('es-ES')}</span>
+    </li>)}</ul>
+    {canAct && <div className="incident-actions">
+      {!own ? <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={() => void action('/participants/join')}>Incorporarme</button> : <>
+        <button className="incident-btn incident-btn--leave" type="button" disabled={busy} onClick={() => void action('/participants/' + own.id + '/leave')}>Finalizar mi participación</button>
+      </>}
+    </div>}
+    {production && <div className="incident-production-confirmed"><strong>Vuelta a producción confirmada</strong><p>{new Date(production).toLocaleString('es-ES')}</p><p>{productionNote}</p></div>}
+    {canConfirm && <div className="incident-production">
+      <button className="incident-btn incident-btn--success" type="button" disabled={busy} aria-expanded={showConfirmation} onClick={() => setShowConfirmation(v => !v)}>Confirmar reparación y vuelta a producción</button>
+      {showConfirmation && <form className="incident-form" onSubmit={confirmProduction}>
+        <label htmlFor="production-note">Describe la intervención realizada</label>
+        <textarea id="production-note" required maxLength={4000} value={note} onChange={e => setNote(e.target.value)} />
+        <p>Confirma únicamente si has comprobado que la máquina puede volver a producción de forma segura. Esta acción finalizará todas las participaciones de la incidencia.</p>
+        <button className="incident-btn incident-btn--primary" disabled={busy || !note.trim()} type="submit">Confirmar vuelta a producción</button>
+      </form>}
+    </div>}
+    {more && <p className="incident-note">Mostrando la última página de mensajes.</p>}
+    <h4 className="incident-messages-title">Mensajes de la incidencia</h4>
+    <ol className="incident-messages">{messages.map(m => {
+      const isOwn = m.role === 'USER' && actorId !== null && m.authorId === actorId
+      const label = m.role === 'USER' ? (isOwn ? 'Tú · ' + (m.authorDisplayName ?? 'Usuario') : m.authorDisplayName ?? 'Autor desconocido')
+        : m.role === 'ASSISTANT' ? 'Asistente (simulación)' : 'Sistema'
+      return <li key={m.id} className={isOwn ? 'incident-message-own' : m.role === 'USER' ? (m.authorId ? 'incident-message-other' : 'incident-message-unknown') : 'incident-message-system'}>
+        <strong>{label}</strong>
+        <small> · {new Date(m.createdAt).toLocaleString('es-ES')}</small><p>{m.content}</p>
+      </li>
+    })}</ol>
+    {messages.length === 0 && <p>Aún no hay mensajes.</p>}
+    {canAct && own ? <form className="incident-form" onSubmit={send}>
+      <label htmlFor="incident-message">Nuevo mensaje</label>
+      <textarea id="incident-message" rows={3} maxLength={8000} required value={messageText}
+        onChange={event => setMessageText(event.target.value)} />
+      <button className="incident-btn incident-btn--primary" type="submit" disabled={busy}>Enviar mensaje</button>
+    </form> : <p>Modo lectura. Para escribir necesitas una participación activa en una incidencia abierta.</p>}
+    <p className="incident-note">Las respuestas simuladas no son instrucciones técnicas.</p>
+  </div>
 }

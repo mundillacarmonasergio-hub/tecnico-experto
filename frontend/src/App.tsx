@@ -21,6 +21,9 @@ import { MachineScanner } from './machines/MachineScanner'
 import { AdminQrPage } from './machines/AdminQrPage'
 import { validMachineUid } from './machines/api'
 import { MachineOpening, MACHINE_OPENING_DURATION_MS } from './machines/MachineOpening'
+import { AdminOffice } from './AdminOffice'
+import { ParticipationReminders } from './incidents/ParticipationReminders'
+import { SplashScreen } from './SplashScreen'
 import './App.css'
 
 function Login({
@@ -46,7 +49,7 @@ function Login({
       const next = await login(username, password)
       onAuthenticated(next)
       const from = (location.state as { from?: unknown } | null)?.from
-      const destination = typeof from === 'string' && (/^\/machines\/[A-Za-z0-9_-]{1,64}$/.test(from) || /^\/admin\/machines\/[A-Za-z0-9_-]{1,64}\/qr$/.test(from) || from === '/scan')
+      const destination = typeof from === 'string' && (/^\/machines\/[A-Za-z0-9_-]{1,64}$/.test(from) || /^\/admin\/machines\/[A-Za-z0-9_-]{1,64}\/qr$/.test(from) || from === '/scan' || from === '/admin')
         ? from
         : '/'
       navigate(destination, { replace: true })
@@ -158,7 +161,7 @@ function Dashboard({
   }, [accessToken, onRefresh])
 
   return (
-    <main className="panel">
+    <main className="panel dashboard-panel">
       <header className="dashboard-header">
         <p className="dashboard-eyebrow">TÉCNICO EXPERTO · ÁREA DE TRABAJO</p>
         <h1>Panel principal</h1>
@@ -178,7 +181,12 @@ function Dashboard({
         <>
       <section className="machine-access" aria-label="Acceso a máquinas">
         <h2>Consultar una máquina</h2>
-        <p><Link to="/scan">Escanear QR con la cámara o desde una imagen</Link></p>
+        <Link className="dashboard-scan-link" to="/scan">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M3 12h18" />
+          </svg>
+          <span>Escanear QR con la cámara o desde una imagen</span>
+        </Link>
         <form onSubmit={(event) => {
           event.preventDefault()
           const uid = machineUid.trim().toUpperCase()
@@ -202,33 +210,27 @@ function Dashboard({
             placeholder="Introduce el código de máquina"
             required
           />
-          <button type="submit">Abrir ficha</button>
+          <button className="dashboard-open-button" type="submit">Abrir ficha</button>
         </form>
         {machineError && <p role="alert" className="machine-input-error">{machineError}</p>}
       </section>
 
       {isAdmin && (
-        <section className="machine-access" aria-label="Gestión de etiquetas QR">
-          <h2>Administración · Etiquetas QR</h2>
-          <p>Prepara la etiqueta física de una máquina para imprimirla y pegarla en el equipo.</p>
-          <Link to={`/admin/machines/${encodeURIComponent(machineUid.trim().toUpperCase())}/qr`}
-            onClick={(event) => {
-              if (!validMachineUid(machineUid.trim().toUpperCase())) {
-                event.preventDefault()
-                setMachineError('Introduce primero un código de máquina válido.')
-              }
-            }}>
-            Generar o imprimir etiqueta QR
-          </Link>
+        <section className="machine-access dashboard-admin" aria-label="Administración del sistema">
+          <h2>Administración del sistema</h2>
+          <p>Gestiona usuarios, maquinaria e incidencias desde el panel de administración.</p>
+          <Link className="dashboard-admin-link" to="/admin">Acceder al panel de administración <span aria-hidden="true">→</span></Link>
         </section>
       )}
         </>
       )}
 
-      {logoutError && <p role="alert" className="error">{logoutError}</p>}
-      <button type="button" onClick={onLogout} disabled={loggingOut}>
-        {loggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
-      </button>
+      <footer className="dashboard-logout">
+        {logoutError && <p role="alert" className="error">{logoutError}</p>}
+        <button type="button" onClick={onLogout} disabled={loggingOut}>
+          {loggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
+        </button>
+      </footer>
     </main>
   )
 }
@@ -242,6 +244,8 @@ function RequireSession({ session, children }: { session: Session | null; childr
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [initializing, setInitializing] = useState(true)
+  const [showSplash, setShowSplash] = useState(true)
+  const finishSplash = useCallback(() => setShowSplash(false), [])
   const [notice, setNotice] = useState('')
   const [logoutError, setLogoutError] = useState('')
   const [loggingOut, setLoggingOut] = useState(false)
@@ -355,7 +359,10 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      {initializing ? (
+      {session && !initializing && !showSplash && <ParticipationReminders accessToken={session.accessToken} onRefresh={renewAccess} />}
+      {showSplash ? (
+        <SplashScreen onFinish={finishSplash} />
+      ) : initializing ? (
         <main className="panel" role="status">Recuperando sesión...</main>
       ) : (
         <Routes>
@@ -386,6 +393,14 @@ export default function App() {
             element={
               <RequireSession session={session}>
                 <MachineScanner />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <RequireSession session={session}>
+                <AdminOffice accessToken={session?.accessToken ?? ''} onRefresh={renewAccess} />
               </RequireSession>
             }
           />

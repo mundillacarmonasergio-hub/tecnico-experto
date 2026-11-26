@@ -58,6 +58,55 @@ public class IncidentController {
                 service.send(id, request.content(), actor(jwt), privileged(jwt)));
     }
 
+    @GetMapping("/api/machines/{uid}/incidents/active")
+    public PageResponse<IncidentResponse> active(@PathVariable String uid,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal Jwt jwt) {
+        Page<IncidentResponse> result = service.active(uid, actor(jwt), privileged(jwt), page, size);
+        return new PageResponse<>(result.getContent(), result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
+    }
+
+    @GetMapping("/api/incidents/{id}/participants")
+    public java.util.List<ParticipantView> participants(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return service.activeParticipants(id, actor(jwt), privileged(jwt));
+    }
+
+    @PostMapping("/api/incidents/{id}/participants/join")
+    public ParticipantResponse join(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return service.join(id, actor(jwt), privileged(jwt));
+    }
+
+    @PostMapping("/api/incidents/{id}/participants/{participationId}/confirm")
+    public ParticipantResponse confirm(@PathVariable UUID id, @PathVariable UUID participationId,
+            @AuthenticationPrincipal Jwt jwt) {
+        return service.confirmParticipation(id, participationId, actor(jwt), privileged(jwt));
+    }
+
+    @PostMapping("/api/incidents/{id}/participants/{participationId}/leave")
+    public ParticipantResponse leave(@PathVariable UUID id, @PathVariable UUID participationId,
+            @AuthenticationPrincipal Jwt jwt) {
+        return service.leave(id, participationId, actor(jwt), privileged(jwt));
+    }
+
+    @PostMapping("/api/incidents/{id}/confirm-production")
+    public IncidentResponse confirmProduction(@PathVariable UUID id,
+            @Valid @RequestBody ConfirmProductionRequest request, @AuthenticationPrincipal Jwt jwt) {
+        return service.confirmProduction(id, actor(jwt), request.note());
+    }
+
+    @GetMapping("/api/incidents/reminders")
+    public java.util.List<ParticipationReminder> reminders(@AuthenticationPrincipal Jwt jwt) {
+        return service.pendingReminders(actor(jwt));
+    }
+
+    @DeleteMapping("/api/incidents/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> delete(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        service.delete(id, actor(jwt));
+        return ResponseEntity.noContent().build();
+    }
+
     private static UUID actor(Jwt jwt) { return UUID.fromString(jwt.getSubject()); }
     private static boolean privileged(Jwt jwt) {
         String role = jwt.getClaimAsString("role");

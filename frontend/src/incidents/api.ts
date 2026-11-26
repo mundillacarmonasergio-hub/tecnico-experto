@@ -6,12 +6,26 @@ export type Incident = {
   status: IncidentStatus
   openedAt: string
   closedAt: string | null
+  productionConfirmedAt?: string | null
+  productionConfirmedBy?: string | null
+  productionConfirmationNote?: string | null
+  closureReason?: 'INACTIVIDAD' | 'SIN_PARTICIPANTES' | 'RESUELTA' | null
 }
 export type IncidentMessage = {
   id: string
   role: 'USER' | 'ASSISTANT' | 'SYSTEM'
   content: string
   createdAt: string
+  authorId: string | null
+  authorDisplayName: string | null
+}
+export type Participant = {
+  id: string
+  userId: string
+  displayName: string | null
+  joinedAt: string
+  lastConfirmationAt: string | null
+  own: boolean
 }
 export type Page<T> = {
   content: T[]

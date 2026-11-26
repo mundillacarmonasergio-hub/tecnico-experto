@@ -89,7 +89,7 @@ export function AdminQrPage({ accessToken, onRefresh }: Props) {
   return (
     <main className="admin-qr-page">
       <nav className="admin-qr-nav">
-        <Link to="/">← Volver al panel</Link>
+        <Link to="/admin?tab=machines">← Volver a administración</Link>
       </nav>
       <section className="admin-qr-card">
         <h1>Etiquetas QR de máquinas</h1>
