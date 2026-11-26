@@ -14,7 +14,9 @@
 @keyframes splash-letter-in { from { opacity: 0; transform: scale(.65) translateY(.2em); filter: blur(5px); color: #ffdc74; text-shadow: 0 0 18px #f3c34a; } to { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); color: #fff0f7; text-shadow: none; } }
 @keyframes splash-subtitle-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes splash-opacity-in { from { opacity: 0; } to { opacity: 1; } }
-.splash-controls { position: absolute; bottom: max(1rem, env(safe-area-inset-bottom)); right: 1.25rem; left: 1.25rem; display: flex; justify-content: flex-end; gap: .65rem; flex-wrap: wrap; }
-.splash-skip { border: 1px solid #5b7499; border-radius: .55rem; background: #28364e; color: #f8fafc; min-height: 44px; padding: .65rem .85rem; font: inherit; font-size: .75rem; cursor: pointer; }
-.splash-skip:focus-visible { outline: 2px solid #bfdbfe; outline-offset: 3px; }
+.splash-skip-area { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; border: 0; margin: 0; padding: 0; border-radius: 0; background: transparent; box-shadow: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.splash-skip-area:hover, .splash-skip-area:active { background: transparent; box-shadow: none; }
+.splash-skip-area:focus { outline: none; }
+.splash-skip-area:focus-visible { outline: 1px solid transparent; }
+.splash-screen-leaving .splash-skip-area { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .splash-brand-visible, .splash-brand-visible .splash-letter, .splash-brand-visible p { animation-name: splash-opacity-in; } }
