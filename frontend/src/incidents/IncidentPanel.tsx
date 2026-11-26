@@ -258,6 +258,25 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
         <button className="incident-btn incident-btn--leave" type="button" disabled={busy} onClick={() => void action('/participants/' + own.id + '/leave')}>Finalizar mi participación</button>
       </>}
     </div>}
+    {more && <p className="incident-note">Mostrando la última página de mensajes.</p>}
+    <h4 className="incident-messages-title">Mensajes de la incidencia</h4>
+    <ol className="incident-messages">{messages.map(m => {
+      const isOwn = m.role === 'USER' && actorId !== null && m.authorId === actorId
+      const label = m.role === 'USER' ? (isOwn ? 'Tú · ' + (m.authorDisplayName ?? 'Usuario') : m.authorDisplayName ?? 'Autor desconocido')
+        : m.role === 'ASSISTANT' ? 'Asistente (simulación)' : 'Sistema'
+      return <li key={m.id} className={isOwn ? 'incident-message-own' : m.role === 'USER' ? (m.authorId ? 'incident-message-other' : 'incident-message-unknown') : 'incident-message-system'}>
+        <strong>{label}</strong>
+        <small> · {new Date(m.createdAt).toLocaleString('es-ES')}</small><p>{m.content}</p>
+      </li>
+    })}</ol>
+    {messages.length === 0 && <p>Aún no hay mensajes.</p>}
+    {canAct && own ? <form className="incident-form" onSubmit={send}>
+      <label htmlFor="incident-message">Nuevo mensaje</label>
+      <textarea id="incident-message" rows={3} maxLength={8000} required value={messageText}
+        onChange={event => setMessageText(event.target.value)} />
+      <button className="incident-btn incident-btn--primary" type="submit" disabled={busy}>Enviar mensaje</button>
+    </form> : <p>Modo lectura. Para escribir necesitas una participación activa en una incidencia abierta.</p>}
+    <div className="incident-chat-controls">
     <div className="incident-downtime">
       <h4>Parada de producción</h4>
       {downtime ? <>
@@ -292,24 +311,7 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
         <button className="incident-btn incident-btn--primary" disabled={busy || !note.trim()} type="submit">Confirmar vuelta a producción</button>
       </form>}
     </div>}
-    {more && <p className="incident-note">Mostrando la última página de mensajes.</p>}
-    <h4 className="incident-messages-title">Mensajes de la incidencia</h4>
-    <ol className="incident-messages">{messages.map(m => {
-      const isOwn = m.role === 'USER' && actorId !== null && m.authorId === actorId
-      const label = m.role === 'USER' ? (isOwn ? 'Tú · ' + (m.authorDisplayName ?? 'Usuario') : m.authorDisplayName ?? 'Autor desconocido')
-        : m.role === 'ASSISTANT' ? 'Asistente (simulación)' : 'Sistema'
-      return <li key={m.id} className={isOwn ? 'incident-message-own' : m.role === 'USER' ? (m.authorId ? 'incident-message-other' : 'incident-message-unknown') : 'incident-message-system'}>
-        <strong>{label}</strong>
-        <small> · {new Date(m.createdAt).toLocaleString('es-ES')}</small><p>{m.content}</p>
-      </li>
-    })}</ol>
-    {messages.length === 0 && <p>Aún no hay mensajes.</p>}
-    {canAct && own ? <form className="incident-form" onSubmit={send}>
-      <label htmlFor="incident-message">Nuevo mensaje</label>
-      <textarea id="incident-message" rows={3} maxLength={8000} required value={messageText}
-        onChange={event => setMessageText(event.target.value)} />
-      <button className="incident-btn incident-btn--primary" type="submit" disabled={busy}>Enviar mensaje</button>
-    </form> : <p>Modo lectura. Para escribir necesitas una participación activa en una incidencia abierta.</p>}
+    </div>
     <p className="incident-note">Las respuestas simuladas no son instrucciones técnicas.</p>
   </div>
 }
