@@ -31,6 +31,18 @@ public class IncidentController {
                 result.getTotalElements(), result.getTotalPages());
     }
 
+    @GetMapping("/api/machines/{uid}/incidents/history")
+    public PageResponse<IncidentResponse> history(@PathVariable String uid,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @AuthenticationPrincipal Jwt jwt) {
+        var result = service.history(uid, actor(jwt), privileged(jwt), from, to, page, size);
+        return new PageResponse<>(result.getContent(), result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
+    }
+
     @GetMapping("/api/incidents/{id}")
     public IncidentResponse detail(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
         return service.detail(id, actor(jwt), privileged(jwt));
