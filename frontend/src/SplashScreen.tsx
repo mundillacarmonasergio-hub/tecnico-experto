@@ -4,6 +4,8 @@ import './SplashScreen.css'
 
 export function SplashScreen({ onFinish }: { onFinish: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const skipTarget = useRef<HTMLButtonElement>(null)
+  useEffect(() => { skipTarget.current?.focus({ preventScroll: true }) }, [])
   const [brand, setBrand] = useState(false)
   const [fading, setFading] = useState(false)
   useEffect(() => {
@@ -84,8 +86,6 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
       </h1>
       <p>Asistencia industrial inteligente</p>
     </div>
-    <div className="splash-controls">
-      <button type="button" className="splash-skip" onClick={onFinish}>Omitir introducción</button>
-    </div>
+    <button ref={skipTarget} type="button" className="splash-skip-area" aria-label="Omitir introducción" onClick={onFinish} />
   </main>
 }
