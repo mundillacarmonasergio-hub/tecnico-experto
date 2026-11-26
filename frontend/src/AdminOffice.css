@@ -205,3 +205,28 @@
   .admin-office .admin-user-actions button { min-height: 44px; }
   .admin-sync-indicator { margin-left: 0; }
 }
+
+/* Filtros del directorio: misma superficie y controles que el historial. */
+.admin-user-filters { margin: 1rem 0; padding: .9rem; border: 1px solid #475569; border-radius: .7rem; background: #111827; }
+.admin-user-filter-heading { display: flex; align-items: center; gap: .55rem; margin-bottom: .8rem; font-size: .9rem; color: #e2e8f0; }
+.admin-user-filter-heading svg { width: 18px; height: 18px; color: #9bb9df; }
+.admin-user-filter-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: .75rem; }
+.admin-user-filter-grid label { display: grid; min-width: 0; gap: .35rem; font-size: .82rem; color: #b6c5d7; }
+.admin-user-filter-grid input, .admin-user-filter-grid select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: .6rem .7rem; color: #f8fafc; background: #202c3d; border: 1px solid #64748b; border-radius: .5rem; font: inherit; color-scheme: dark; }
+.admin-user-search-field { position: relative; min-width: 0; }
+.admin-user-search-field svg { position: absolute; top: 50%; left: .7rem; transform: translateY(-50%); width: 17px; height: 17px; color: #9bb9df; pointer-events: none; }
+.admin-user-search-field input { padding-left: 2.15rem; }
+.admin-user-search-field input::placeholder { color: #94a3b8; }
+.admin-user-filter-grid input:focus, .admin-user-filter-grid select:focus { outline: 2px solid #7895ba; outline-offset: 1px; }
+.admin-office button.admin-user-filter-clear { background: transparent; border-color: #64748b; color: #dbe4f1; white-space: nowrap; }
+.admin-office button.admin-user-filter-clear:hover:not(:disabled) { background: #28364e; }
+.admin-user-filter-summary { color: #aebed2; font-size: .82rem; margin: 0 0 .75rem; }
+.admin-user-filter-summary + .admin-user-list { margin-top: .75rem; }
+@container admin-office (max-width: 820px) {
+  .admin-user-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-user-filter-search { grid-column: 1 / -1; }
+  .admin-user-filter-grid button { grid-column: 1 / -1; }
+}
+@container admin-office (max-width: 350px) {
+  .admin-user-filter-grid { grid-template-columns: minmax(0, 1fr); }
+}
