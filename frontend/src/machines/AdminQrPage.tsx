@@ -100,7 +100,6 @@ export function AdminQrPage({ accessToken, onRefresh }: Props) {
         {visibleView.kind === 'error' && <p role="alert">{visibleView.message}</p>}
         {visibleView.kind === 'ready' && (
           <>
-            <p>Genera la etiqueta de <strong>{visibleView.machine.name}</strong> para pegarla físicamente en la máquina.</p>
             <MachineQr uid={visibleView.machine.uid} name={visibleView.machine.name} />
           </>
         )}
