@@ -16,9 +16,9 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
   const [open, setOpen] = useState<Incident[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [symptom, setSymptom] = useState('')
-  const productionDialog = useRef<HTMLDialogElement>(null)
+  const [askIncident, setAskIncident] = useState<string | null>(null)
   const creating = useRef(false)
-  const [createError, setCreateError] = useState('')
+  const dismissQuestion = useCallback(() => setAskIncident(null), [])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -46,24 +46,17 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
     return () => { cancelled = true }
   }, [request, base, active, revision])
 
-  function askProduction(event: FormEvent<HTMLFormElement>) {
+  async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || !active || !symptom.trim()) return
-    setCreateError(''); setError('')
-    if (!productionDialog.current?.open) productionDialog.current?.showModal()
-  }
-
-  async function create(productionStopped: boolean) {
     if (creating.current || busy || !active || !symptom.trim()) return
     creating.current = true
-    setBusy(true); setCreateError('')
+    setBusy(true); setError('')
     try {
-      const item = await request<Incident>(base, 'POST', { symptomText: symptom.trim(), productionStopped })
+      const item = await request<Incident>(base, 'POST', { symptomText: symptom.trim() })
       setHistory(previous => [item, ...previous.filter(i => i.id !== item.id)])
-      productionDialog.current?.close()
-      setSymptom(''); setSelected(item.id); setRevision(v => v + 1)
-      window.dispatchEvent(new Event('machine-downtime-changed'))
-    } catch (e) { setCreateError(e instanceof Error ? e.message : 'No se pudo crear la incidencia') }
+      setOpen(previous => [item, ...previous.filter(i => i.id !== item.id)])
+      setSymptom(''); setSelected(item.id); setAskIncident(item.id); setRevision(v => v + 1)
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo crear la incidencia') }
     finally { creating.current = false; setBusy(false) }
   }
 
@@ -98,7 +91,8 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
       </button>
       {expanded && (canRead
         ? <IncidentConversation key={i.id} incident={i} request={request}
-          machineActive={active} revision={revision} actorId={actorId} privileged={privileged} />
+          machineActive={active} revision={revision} actorId={actorId} privileged={privileged}
+          askOnOpen={askIncident === i.id} onDismissQuestion={dismissQuestion} />
         : <div className="incident-join"><p>Incorpórate para acceder al chat y registrar tu intervención.</p>
           <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={() => void join(i.id)}>Incorporarme</button></div>)}
     </div>
@@ -112,24 +106,12 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
       <p className="incident-list-intro">Si la avería ya está registrada, incorpórate en lugar de crear otra.</p>
       {open.length === 0 && <p>No hay incidencias activas en el listado.</p>}
       <div className="incident-list">{open.map(i => renderIncident(i, history.some(h => h.id === i.id)))}</div>
-      <form className="incident-form" onSubmit={askProduction}>
+      <form className="incident-form" onSubmit={event => void create(event)}>
         <label htmlFor="incident-symptom">Describir una avería diferente</label>
         <textarea id="incident-symptom" rows={3} maxLength={2000} required value={symptom}
           onChange={event => setSymptom(event.target.value)} />
         <button className="incident-btn incident-btn--primary" type="submit" disabled={busy}>Registrar nueva incidencia</button>
       </form>
-      <dialog ref={productionDialog} className="incident-production-dialog" aria-labelledby="incident-production-dialog-title"
-        onCancel={event => { if (creating.current) event.preventDefault() }}>
-        <h2 id="incident-production-dialog-title">¿La máquina ha dejado de producir por esta avería?</h2>
-        <p>Confirma el estado de producción para registrar la incidencia.</p>
-        {createError && <p role="alert" className="incident-error">{createError}</p>}
-        <div className="incident-production-dialog-actions">
-          <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={() => void create(true)}>Sí, está parada</button>
-          <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={() => void create(false)}>No, sigue produciendo</button>
-          <button className="incident-btn incident-production-dialog-cancel" type="button" disabled={busy} onClick={() => productionDialog.current?.close()}>Cancelar</button>
-        </div>
-        {busy && <p role="status">Registrando incidencia...</p>}
-      </dialog>
     </>}
     <h3>Otras incidencias visibles</h3>
     <div className="incident-list">{visibleHistory.map(i => renderIncident(i, true))}</div>
@@ -140,9 +122,23 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
 
 type Request = <T>(path: string, method?: 'GET' | 'POST', body?: object) => Promise<T>
 
-function IncidentConversation({ incident, request, machineActive, revision, actorId, privileged }: {
+type LinkedDowntime = { id: string; startedAt: string; endedAt: string | null }
+
+function formatDowntime(seconds: number) {
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor(seconds / 60) % 60
+  return [hours, minutes, seconds % 60].map(n => String(n).padStart(2, '0')).join(':')
+}
+
+function IncidentConversation({ incident, request, machineActive, revision, actorId, privileged, askOnOpen, onDismissQuestion }: {
   incident: Incident; request: Request; machineActive: boolean; revision: number; actorId: string | null; privileged: boolean
+  askOnOpen: boolean; onDismissQuestion: () => void
 }) {
+  const [downtime, setDowntime] = useState<LinkedDowntime | null>(null)
+  const [clock, setClock] = useState(() => Date.now())
+  const productionDialog = useRef<HTMLDialogElement>(null)
+  const registering = useRef(false)
+  const [downtimeError, setDowntimeError] = useState('')
   const [participants, setParticipants] = useState<Participant[]>([])
   const [messages, setMessages] = useState<IncidentMessage[]>([])
   const [status, setStatus] = useState(incident.status)
@@ -165,10 +161,12 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
       try {
         const detail = await request<Incident>(base)
         const people = await request<Participant[]>(base + '/participants')
+        const linked = await request<LinkedDowntime | undefined>(base + '/downtime')
         const first = await request<Page<IncidentMessage>>(base + '/messages?size=50')
         const last = first.totalPages > 1
           ? await request<Page<IncidentMessage>>(base + '/messages?size=50&page=' + (first.totalPages - 1)) : first
         if (!cancelled) {
+          setDowntime(linked ?? null); setClock(Date.now())
           setProduction(detail.productionConfirmedAt); setProductionNote(detail.productionConfirmationNote); setStatus(detail.status); setClosureReason(detail.closureReason); setParticipants(people); setMessages(last.content)
           setMore(first.totalPages > 1); setReady(true)
         }
@@ -181,6 +179,35 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
 
   const own = participants.find(p => p.own)
   const canAct = ready && machineActive && status !== 'CERRADA'
+  const canRegisterDowntime = canAct && Boolean(own || privileged) && (!downtime || downtime.endedAt !== null)
+  useEffect(() => {
+    if (!downtime || downtime.endedAt) return
+    const timer = window.setInterval(() => setClock(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [downtime])
+
+  useEffect(() => {
+    if (askOnOpen && canRegisterDowntime && !productionDialog.current?.open) {
+      productionDialog.current?.showModal()
+    }
+  }, [askOnOpen, canRegisterDowntime])
+
+  function dismissDowntimeQuestion() {
+    productionDialog.current?.close()
+    onDismissQuestion()
+  }
+
+  async function registerDowntime() {
+    if (registering.current || busy || !canRegisterDowntime) return
+    registering.current = true
+    setBusy(true); setDowntimeError('')
+    try {
+      const row = await request<LinkedDowntime>(base + '/downtime', 'POST', {})
+      setDowntime(row); setClock(Date.now()); dismissDowntimeQuestion()
+      window.dispatchEvent(new Event('machine-downtime-changed'))
+    } catch (e) { setDowntimeError(e instanceof Error ? e.message : 'No se pudo registrar la parada') }
+    finally { registering.current = false; setBusy(false) }
+  }
   async function action(path: string, body: object = {}, sent = false) {
     if (busy) return
     setBusy(true); setError('')
@@ -204,6 +231,7 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
       setStatus(detail.status); setClosureReason(detail.closureReason)
       setShowConfirmation(false); setNote('')
       window.dispatchEvent(new Event('incident-participation-changed'))
+      window.dispatchEvent(new Event('machine-downtime-changed'))
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo confirmar la reparación') }
     finally { setBusy(false); setReload(v => v + 1) }
   }
@@ -230,13 +258,37 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
         <button className="incident-btn incident-btn--leave" type="button" disabled={busy} onClick={() => void action('/participants/' + own.id + '/leave')}>Finalizar mi participación</button>
       </>}
     </div>}
+    <div className="incident-downtime">
+      <h4>Parada de producción</h4>
+      {downtime ? <>
+        <p>{downtime.endedAt ? 'Parada finalizada' : 'Parada activa'}</p>
+        <div className={'incident-downtime-clock' + (downtime.endedAt ? ' incident-downtime-clock--ended' : '')}>
+          {formatDowntime(Math.max(0, Math.floor(((downtime.endedAt ? Date.parse(downtime.endedAt) : clock) - Date.parse(downtime.startedAt)) / 1000)))}
+        </div>
+        <p>Inicio: {new Date(downtime.startedAt).toLocaleString('es-ES')}</p>
+        {downtime.endedAt && <p>Fin: {new Date(downtime.endedAt).toLocaleString('es-ES')}</p>}
+      </> : <p>No hay una parada vinculada a esta incidencia.</p>}
+      {canRegisterDowntime && <button className="incident-btn incident-btn--primary" type="button" disabled={busy}
+        onClick={() => { setDowntimeError(''); productionDialog.current?.showModal() }}>Registrar parada de producción</button>}
+      <dialog ref={productionDialog} className="incident-production-dialog" aria-labelledby="incident-production-dialog-title"
+        onCancel={event => { if (registering.current) event.preventDefault(); else onDismissQuestion() }}>
+        <h2 id="incident-production-dialog-title">¿La máquina ha dejado de producir por esta avería?</h2>
+        <p>Se registrará una parada desde este momento o se vinculará la que ya esté activa.</p>
+        {downtimeError && <p role="alert" className="incident-error">{downtimeError}</p>}
+        <div className="incident-production-dialog-actions">
+          <button className="incident-btn incident-btn--primary" type="button" disabled={busy || !canRegisterDowntime} onClick={() => void registerDowntime()}>Sí, está parada</button>
+          <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={dismissDowntimeQuestion}>No, sigue produciendo</button>
+          <button className="incident-btn incident-production-dialog-cancel" type="button" disabled={busy} onClick={dismissDowntimeQuestion}>Cancelar</button>
+        </div>
+      </dialog>
+    </div>
     {production && <div className="incident-production-confirmed"><strong>Vuelta a producción confirmada</strong><p>{new Date(production).toLocaleString('es-ES')}</p><p>{productionNote}</p></div>}
     {canConfirm && <div className="incident-production">
       <button className="incident-btn incident-btn--success" type="button" disabled={busy} aria-expanded={showConfirmation} onClick={() => setShowConfirmation(v => !v)}>Confirmar reparación y vuelta a producción</button>
       {showConfirmation && <form className="incident-form" onSubmit={confirmProduction}>
         <label htmlFor="production-note">Describe la intervención realizada</label>
         <textarea id="production-note" required maxLength={4000} value={note} onChange={e => setNote(e.target.value)} />
-        <p>Confirma únicamente si has comprobado que la máquina puede volver a producción de forma segura. Esta acción finalizará todas las participaciones de la incidencia.</p>
+        <p>Confirma únicamente si has comprobado que la máquina puede volver a producción de forma segura. Esta acción finalizará todas las participaciones de la incidencia y, si existe, su parada activa vinculada.</p>
         <button className="incident-btn incident-btn--primary" disabled={busy || !note.trim()} type="submit">Confirmar vuelta a producción</button>
       </form>}
     </div>}
