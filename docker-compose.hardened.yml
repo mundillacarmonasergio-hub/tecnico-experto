@@ -1,0 +1,25 @@
+# Use with -f docker-compose.yml -f docker-compose.hardened.yml and an explicit
+# NEW project name. Never mount the existing Debian PostgreSQL data volume
+# into the Alpine container. Restore a logical backup into the new cluster.
+name: tecnico-experto-hardened
+services:
+  postgres:
+    image: tecnico-postgres-hardened:local
+    build:
+      context: ./deploy/docker
+      dockerfile: postgres.Dockerfile
+    pull_policy: never
+    volumes:
+      - pgdata_hardened:/var/lib/postgresql/data
+  flyway:
+    image: tecnico-flyway-hardened:local
+    build:
+      context: ./deploy/docker
+      dockerfile: flyway.Dockerfile
+      args:
+        ORIGINAL_USER: ${FLYWAY_ORIGINAL_USER:?determine upstream user before building}
+    pull_policy: never
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  pgdata_hardened:
