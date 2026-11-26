@@ -13,6 +13,12 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
   const [privileged, setPrivileged] = useState(false)
   const [actorId, setActorId] = useState<string | null>(null)
   const [history, setHistory] = useState<Incident[]>([])
+  const [closedHistory, setClosedHistory] = useState<Page<Incident> | null>(null)
+  const [fromDate, setFromDate] = useState('')
+  const [toDate, setToDate] = useState('')
+  const [historyPage, setHistoryPage] = useState(0)
+  const [historyError, setHistoryError] = useState('')
+  const invalidDates = Boolean(fromDate && toDate && fromDate > toDate)
   const [open, setOpen] = useState<Incident[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [symptom, setSymptom] = useState('')
@@ -47,6 +53,35 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
     })()
     return () => { cancelled = true }
   }, [request, base, active, revision])
+
+  useEffect(() => {
+    if (invalidDates) return
+    let cancelled = false
+    const query = new URLSearchParams({ page: String(historyPage), size: '10' })
+    if (fromDate) query.set('from', fromDate)
+    if (toDate) query.set('to', toDate)
+    void request<Page<Incident>>(base + '/history?' + query.toString()).then(result => {
+      if (cancelled) return
+      if (historyPage > 0 && historyPage >= result.totalPages) {
+        setHistoryPage(Math.max(0, result.totalPages - 1))
+        return
+      }
+      setClosedHistory(result); setHistoryError('')
+    }).catch(e => {
+      if (!cancelled) setHistoryError(e instanceof Error ? e.message : 'No se pudo consultar el historial')
+    })
+    return () => { cancelled = true }
+  }, [request, base, revision, fromDate, toDate, invalidDates, historyPage])
+
+  function changeDate(which: 'from' | 'to', value: string) {
+    if (which === 'from') setFromDate(value)
+    else setToDate(value)
+    setHistoryPage(0); setClosedHistory(null); setHistoryError('')
+  }
+
+  function clearDates() {
+    setFromDate(''); setToDate(''); setHistoryPage(0); setClosedHistory(null); setHistoryError('')
+  }
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -89,14 +124,26 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
     }
   }, [])
 
-  const visibleHistory = history.filter(i => i.status === 'CERRADA' || !active)
-  function renderIncident(i: Incident, canRead: boolean) {
+  const visibleHistory = invalidDates ? [] : closedHistory?.content ?? []
+  function renderIncident(i: Incident, canRead: boolean, historical = false) {
     const expanded = selected === i.id
-    return <div className="incident-entry" key={i.id}>
+    return <div className={"incident-entry" + (historical ? " incident-history-entry" : "")} key={i.id}>
       <button className="incident-toggle" type="button" aria-expanded={expanded}
         disabled={busy} onClick={() => { setSelected(expanded ? null : i.id); setError('') }}>
-        <strong>{i.status.replace('_', ' ')} · {new Date(i.openedAt).toLocaleString('es-ES')}</strong>
-        <span>{i.symptomText}</span>
+        {historical ? <>
+          <div className="incident-history-item-top">
+            <span className={'incident-history-status ' + (i.productionConfirmedAt ? 'incident-history-status--resolved' : 'incident-history-status--unconfirmed')}>
+              {i.productionConfirmedAt ? 'Producción confirmada' : 'Cerrada sin confirmar'}
+            </span>
+            {i.closedAt && <time dateTime={i.closedAt}>{new Date(i.closedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Europe/Madrid' })}</time>}
+          </div>
+          <strong className="incident-history-symptom">{i.symptomText}</strong>
+          <span className="incident-history-meta">Apertura: {new Date(i.openedAt).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })}</span>
+          {i.closedAt && <span className="incident-history-meta">Cierre: {new Date(i.closedAt).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })}</span>}
+        </> : <>
+          <strong>{i.status.replace('_', ' ')} · {new Date(i.openedAt).toLocaleString('es-ES')}</strong>
+          <span>{i.symptomText}</span>
+        </>}
         <span className="incident-chevron" aria-hidden="true">{expanded ? '▴' : '▾'}</span>
       </button>
       {expanded && (canRead
@@ -136,10 +183,47 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
       {open.length === 0 && <p>No hay incidencias activas en el listado.</p>}
       <div className="incident-list">{open.map(i => renderIncident(i, history.some(h => h.id === i.id)))}</div>
     </>}
-    <h3>Historial de incidencias</h3>
-    <div className="incident-list">{visibleHistory.map(i => renderIncident(i, true))}</div>
-    {visibleHistory.length === 0 && <p>No hay incidencias cerradas en tu historial.</p>}
-    {more && <p className="incident-note">Se muestran hasta 50 incidencias por listado.</p>}
+    {!active && history.some(i => i.status !== 'CERRADA') && <>
+      <h3>Incidencias pendientes de máquina inactiva</h3>
+      <div className="incident-list">{history.filter(i => i.status !== 'CERRADA').map(i => renderIncident(i, true))}</div>
+    </>}
+    {more && <p className="incident-note">El listado de incidencias activas muestra hasta 50 registros.</p>}
+    <section className="incident-history-card" aria-labelledby="incident-history-title">
+      <div className="incident-create-heading">
+        <div className="incident-create-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg>
+        </div>
+        <div>
+          <h3 id="incident-history-title">Historial de incidencias</h3>
+          <p>Consulta las incidencias cerradas y sus conversaciones.</p>
+        </div>
+      </div>
+      <div className="incident-history-filters">
+        <p className="incident-history-filter-title">Filtrar por fecha de cierre</p>
+        <div className="incident-history-filter-grid">
+          <label>Desde<input type="date" value={fromDate} max={toDate || undefined} onChange={e => changeDate('from', e.target.value)} /></label>
+          <label>Hasta<input type="date" value={toDate} min={fromDate || undefined} onChange={e => changeDate('to', e.target.value)} /></label>
+          <button type="button" className="incident-btn incident-history-clear" disabled={!fromDate && !toDate} onClick={clearDates}>Limpiar filtros</button>
+        </div>
+      </div>
+      {invalidDates ? <p className="incident-error" role="alert">La fecha inicial no puede ser posterior a la final.</p>
+        : historyError ? <p className="incident-error" role="alert">{historyError}</p>
+        : !closedHistory ? <p role="status" className="incident-history-summary">Cargando historial…</p>
+        : <>
+          <p className="incident-history-summary">{closedHistory.totalElements} {closedHistory.totalElements === 1 ? 'incidencia encontrada' : 'incidencias encontradas'}</p>
+          <div className="incident-list">{visibleHistory.map(i => renderIncident(i, true, true))}</div>
+          {visibleHistory.length === 0 && <div className="incident-history-empty">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M7 2v4M17 2v4M3 10h18M9 15h6"/></svg>
+            <strong>No hay incidencias en este intervalo</strong>
+            <p>{fromDate || toDate ? 'Prueba con otras fechas o limpia los filtros.' : 'Las incidencias cerradas aparecerán aquí.'}</p>
+          </div>}
+          {closedHistory.totalPages > 1 && <nav className="incident-history-pagination" aria-label="Páginas del historial">
+            <button type="button" className="incident-btn incident-history-clear" disabled={historyPage === 0} onClick={() => { setHistoryPage(p => p - 1); setClosedHistory(null) }}>Anterior</button>
+            <span>Página {historyPage + 1} de {closedHistory.totalPages}</span>
+            <button type="button" className="incident-btn incident-history-clear" disabled={historyPage + 1 >= closedHistory.totalPages} onClick={() => { setHistoryPage(p => p + 1); setClosedHistory(null) }}>Siguiente</button>
+          </nav>}
+        </>}
+    </section>
   </section>
 }
 
