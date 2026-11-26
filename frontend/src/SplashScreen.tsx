@@ -59,7 +59,7 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
       if (previous && !document.hidden) elapsed += Math.min(100, Math.max(0, now - previous))
       previous = now
       if (elapsed - last >= 1000 / 30 - 2) { paint(elapsed); last = elapsed }
-      if (!revealed && elapsed >= DISSOLVE_END - 450) { revealed = true; setBrand(true) }
+      if (!revealed && elapsed >= DISSOLVE_END - 1100) { revealed = true; setBrand(true) }
       if (!leaving && elapsed >= DURATION - 450) { leaving = true; setFading(true) }
       if (elapsed >= DURATION) { onFinish(); return }
       frame = window.requestAnimationFrame(draw)
@@ -79,7 +79,7 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
       <h1 aria-label="Técnico Experto">
         {['Técnico', 'Experto'].map((word, w) => <span key={word} className="splash-word" aria-hidden="true">
           {Array.from(word).map((letter, i) => <span key={i} className="splash-letter"
-            style={{ animationDelay: ((w === 0 ? i : i + 7) * 55) + 'ms' }}>{letter}</span>)}
+            style={{ animationDelay: (Math.abs((w === 0 ? i : i + 8) - 7) * 45) + 'ms' }}>{letter}</span>)}
         </span>)}
       </h1>
       <p>Asistencia industrial inteligente</p>
