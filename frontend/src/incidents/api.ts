@@ -78,5 +78,7 @@ export async function incidentRequest<T>(
     } catch { /* respuesta sin JSON */ }
     throw new IncidentApiError(response.status, detail ?? `Error HTTP ${response.status}`)
   }
+  // Los endpoints sin contenido deben invocarse con T incluyendo undefined.
+  if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
 }
