@@ -53,7 +53,10 @@ def run_sync() -> dict[str, int]:
     # CREATE/TRUNCATE/INSERT en una sola transacción, con rollback ante fallos.
     with psycopg.connect(**dw_cfg.connection()) as dw:
         dw.execute(BOOTSTRAP.read_text(encoding="utf-8"))
-        dw.execute("TRUNCATE " + ", ".join(f"raw.{spec.name}" for spec in TABLES))
+        dw.execute("""
+            TRUNCATE raw.downtime_incidents, raw.machine_downtimes,
+                     raw.incident_resolutions, raw.incidents, raw.causes, raw.machines
+        """)
         for spec in TABLES:
             if snapshots[spec.name]:
                 with dw.cursor() as cursor:
