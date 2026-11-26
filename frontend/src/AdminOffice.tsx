@@ -28,7 +28,13 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
   const [searchParams] = useSearchParams()
   const [tab, setTab] = useState<'users' | 'machines'>(() => searchParams.get('tab') === 'machines' ? 'machines' : 'users')
   const [uf, setUf] = useState(emptyUser)
+  const [usernameTouched, setUsernameTouched] = useState(false)
+  const [displayNameTouched, setDisplayNameTouched] = useState(false)
   const [passwordTouched, setPasswordTouched] = useState(false)
+  const usernameValid = /^[a-zA-Z0-9._-]{3,50}$/.test(uf.username)
+  const displayNameValid = uf.displayName.trim().length >= 2 && uf.displayName.length <= 100
+  const showUsernameError = (usernameTouched || uf.username.length > 0) && !usernameValid
+  const showDisplayNameError = (displayNameTouched || uf.displayName.length > 0) && !displayNameValid
   const passwordValid = uf.password.length >= 12 && uf.password.length <= 128 && Boolean(uf.password.trim())
   const showPasswordError = (passwordTouched || uf.password.length > 0) && !passwordValid
   const [mf, setMf] = useState(emptyMachine)
@@ -152,10 +158,13 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
 
   function createUser(e: FormEvent) {
     e.preventDefault()
-    if (!passwordValid) { setPasswordTouched(true); return }
+    if (!usernameValid || !displayNameValid || !passwordValid) {
+      setUsernameTouched(true); setDisplayNameTouched(true); setPasswordTouched(true)
+      return
+    }
     void action(async () => {
       await request('/api/users', 'POST', { ...uf, username: uf.username.trim(), displayName: uf.displayName.trim() })
-      setUf(emptyUser); setPasswordTouched(false); setUp(0)
+      setUf(emptyUser); setUsernameTouched(false); setDisplayNameTouched(false); setPasswordTouched(false); setUp(0)
     }, 'Cuenta creada correctamente.')
   }
 
@@ -190,8 +199,24 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
         <section className="admin-section" aria-labelledby="admin-create-user">
         <h2 id="admin-create-user">Crear cuenta</h2>
         <form className="admin-form admin-create-user-form" onSubmit={createUser}>
-          <label>Usuario<input required pattern={"[a-zA-Z0-9._\\-]{3,50}"} value={uf.username} onChange={e => setUf({ ...uf, username: e.target.value })} /></label>
-          <label>Nombre visible<input required maxLength={100} value={uf.displayName} onChange={e => setUf({ ...uf, displayName: e.target.value })} /></label>
+          <div className="admin-password-field">
+            <label htmlFor="admin-new-username">Usuario</label>
+            <input id="admin-new-username" type="text" autoComplete="off" required minLength={3} maxLength={50}
+              value={uf.username} aria-invalid={showUsernameError} aria-describedby={showUsernameError || usernameValid ? 'admin-username-feedback' : undefined}
+              onBlur={() => setUsernameTouched(true)} onChange={e => setUf({ ...uf, username: e.target.value })} />
+            {showUsernameError && <p id="admin-username-feedback" className="admin-password-error" role="status">
+              {uf.username.length < 3 ? 'El usuario debe tener al menos 3 caracteres.' : 'Usa entre 3 y 50 caracteres: letras sin tildes, números, puntos, guiones o guiones bajos, sin espacios.'}
+            </p>}
+            {usernameValid && <p id="admin-username-feedback" className="admin-password-valid" role="status">✓ Formato de usuario válido</p>}
+          </div>
+          <div className="admin-password-field">
+            <label htmlFor="admin-new-display-name">Nombre visible</label>
+            <input id="admin-new-display-name" type="text" autoComplete="off" required minLength={2} maxLength={100}
+              value={uf.displayName} aria-invalid={showDisplayNameError} aria-describedby={showDisplayNameError || displayNameValid ? 'admin-display-name-feedback' : undefined}
+              onBlur={() => setDisplayNameTouched(true)} onChange={e => setUf({ ...uf, displayName: e.target.value })} />
+            {showDisplayNameError && <p id="admin-display-name-feedback" className="admin-password-error" role="status">El nombre visible debe tener entre 2 y 100 caracteres, sin contar los espacios de los extremos.</p>}
+            {displayNameValid && <p id="admin-display-name-feedback" className="admin-password-valid" role="status">✓ Nombre visible válido</p>}
+          </div>
           <div className="admin-password-field">
             <label htmlFor="admin-new-password">Contraseña</label>
             <input id="admin-new-password" type="password" autoComplete="new-password" required minLength={12} maxLength={128}
@@ -205,7 +230,7 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
           <label>Rol<select value={uf.role} onChange={e => setUf({ ...uf, role: e.target.value as Role })}>
             <option value="OPERARIO">Operario</option><option value="TECNICO">Técnico</option><option value="ADMIN">Administrador</option>
           </select></label>
-          <div className="admin-form-actions"><button className="admin-primary" disabled={busy || !passwordValid}>Crear usuario</button></div>
+          <div className="admin-form-actions"><button className="admin-primary" disabled={busy || !usernameValid || !displayNameValid || !passwordValid}>Crear usuario</button></div>
         </form>
         </section>
         <section className="admin-section" aria-labelledby="admin-user-list">
