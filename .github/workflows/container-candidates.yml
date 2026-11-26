@@ -25,20 +25,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Build PostgreSQL-only images from official sources
+        id: build_images
         shell: bash
         run: |
           set -euo pipefail
           work="$(mktemp -d)"
-          pg_tag=postgres:16-alpine
-          pg_digest="$(docker buildx imagetools inspect "$pg_tag" | awk '$1 == "Digest:" {print $2; exit}')"
-          [[ "$pg_digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-          pg_base="$pg_tag@$pg_digest"
-          # Resolve the upstream release to a commit, including annotated tags.
-          vector_commit="$(git ls-remote https://github.com/pgvector/pgvector.git 'refs/tags/v0.8.7^{}' | awk 'NR==1{print $1}')"
-          if [ -z "$vector_commit" ]; then
-            vector_commit="$(git ls-remote https://github.com/pgvector/pgvector.git refs/tags/v0.8.7 | awk 'NR==1{print $1}')"
-          fi
-          [[ "$vector_commit" =~ ^[a-f0-9]{40}$ ]]
+          # Exact references successfully built on ARM64 in run 45902184114.
+          pg_base=postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+          vector_commit=f37c13f68b57d2c3472b2214fbcff699d6d34876
           printf 'PostgreSQL base: %s\npgvector source: %s\n' "$pg_base" "$vector_commit"
           cat > "$work/Postgres.Dockerfile" <<'DOCKER'
           ARG BASE
@@ -50,7 +44,14 @@ jobs:
               git checkout --detach FETCH_HEAD && test "$(git rev-parse HEAD)" = "$VECTOR_COMMIT" && \
               make -j2 OPTFLAGS="" with_llvm=no && make install DESTDIR=/out OPTFLAGS="" with_llvm=no
           FROM ${BASE}
-          RUN apk upgrade --no-cache
+          # Alpine's native C implementation replaces the vulnerable Go binary.
+          # Keep the upstream entrypoint's gosu command contract and UID drop.
+          RUN apk upgrade --no-cache && apk add --no-cache su-exec && \
+              rm -f /usr/local/bin/gosu /usr/local/bin/su-exec && \
+              test -x /sbin/su-exec && ln -s /sbin/su-exec /usr/local/bin/gosu && \
+              test "$(gosu postgres id -u)" = "$(id -u postgres)" && \
+              test "$(gosu postgres id -g)" = "$(id -g postgres)" && \
+              test "$(id -u postgres)" != 0
           COPY --from=builder /out/ /
           DOCKER
           docker build --build-arg BASE="$pg_base" --build-arg VECTOR_COMMIT="$vector_commit" \
@@ -87,12 +88,16 @@ jobs:
           "${compose[@]}" up -d --wait postgres
           "${compose[@]}" run --rm flyway migrate
           "${compose[@]}" run --rm flyway validate
+          # Verify the server actually runs as the non-root postgres account.
+          "${compose[@]}" exec -T postgres sh -ec 'uid="$(awk "/^Uid:/ {print \$2}" /proc/1/status)"; test "$uid" = "$(id -u postgres)"; test "$uid" != 0'
+          "${compose[@]}" restart postgres
+          "${compose[@]}" up -d --wait postgres
           "${compose[@]}" exec -T postgres psql -U "$DB_OWNER_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 \
             -c "SELECT current_setting('server_version'), extversion FROM pg_extension WHERE extname='vector';" \
             -c "SELECT count(*) FROM public.flyway_schema_history WHERE success;" \
             -c "SELECT '[1,2,3]'::vector <-> '[1,2,4]'::vector;"
       - name: Scan built images, including all unfixed high and critical findings
-        if: success() || failure()
+        if: always() && steps.build_images.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
