@@ -28,6 +28,9 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
   const [searchParams] = useSearchParams()
   const [tab, setTab] = useState<'users' | 'machines'>(() => searchParams.get('tab') === 'machines' ? 'machines' : 'users')
   const [uf, setUf] = useState(emptyUser)
+  const [passwordTouched, setPasswordTouched] = useState(false)
+  const passwordValid = uf.password.length >= 12 && uf.password.length <= 128 && Boolean(uf.password.trim())
+  const showPasswordError = (passwordTouched || uf.password.length > 0) && !passwordValid
   const [mf, setMf] = useState(emptyMachine)
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -149,9 +152,10 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
 
   function createUser(e: FormEvent) {
     e.preventDefault()
+    if (!passwordValid) { setPasswordTouched(true); return }
     void action(async () => {
       await request('/api/users', 'POST', { ...uf, username: uf.username.trim(), displayName: uf.displayName.trim() })
-      setUf(emptyUser); setUp(0)
+      setUf(emptyUser); setPasswordTouched(false); setUp(0)
     }, 'Cuenta creada correctamente.')
   }
 
@@ -185,20 +189,27 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
       {tab === 'users' ? <>
         <section className="admin-section" aria-labelledby="admin-create-user">
         <h2 id="admin-create-user">Crear cuenta</h2>
-        <p className="admin-description">Da de alta un operario, técnico o administrador. La contraseña debe tener al menos 12 caracteres.</p>
-        <form className="admin-form" onSubmit={createUser}>
+        <form className="admin-form admin-create-user-form" onSubmit={createUser}>
           <label>Usuario<input required pattern={"[a-zA-Z0-9._\\-]{3,50}"} value={uf.username} onChange={e => setUf({ ...uf, username: e.target.value })} /></label>
           <label>Nombre visible<input required maxLength={100} value={uf.displayName} onChange={e => setUf({ ...uf, displayName: e.target.value })} /></label>
-          <label>Contraseña<input type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={uf.password} onChange={e => setUf({ ...uf, password: e.target.value })} /></label>
+          <div className="admin-password-field">
+            <label htmlFor="admin-new-password">Contraseña</label>
+            <input id="admin-new-password" type="password" autoComplete="new-password" required minLength={12} maxLength={128}
+              value={uf.password} aria-invalid={showPasswordError} aria-describedby={showPasswordError || passwordValid ? 'admin-password-feedback' : undefined}
+              onBlur={() => setPasswordTouched(true)} onChange={e => setUf({ ...uf, password: e.target.value })} />
+            {showPasswordError && <p id="admin-password-feedback" className="admin-password-error" role="status">
+              {uf.password.length < 12 ? 'La contraseña debe tener al menos 12 caracteres.' : 'Introduce una contraseña válida (máximo 128 caracteres, no solo espacios).'}
+            </p>}
+            {passwordValid && <p id="admin-password-feedback" className="admin-password-valid" role="status">✓ Contraseña válida</p>}
+          </div>
           <label>Rol<select value={uf.role} onChange={e => setUf({ ...uf, role: e.target.value as Role })}>
             <option value="OPERARIO">Operario</option><option value="TECNICO">Técnico</option><option value="ADMIN">Administrador</option>
           </select></label>
-          <div className="admin-form-actions"><button className="admin-primary" disabled={busy}>Crear usuario</button></div>
+          <div className="admin-form-actions"><button className="admin-primary" disabled={busy || !passwordValid}>Crear usuario</button></div>
         </form>
         </section>
         <section className="admin-section" aria-labelledby="admin-user-list">
         <div className="admin-section-heading"><h2 id="admin-user-list">Usuarios registrados</h2>{users && <span className="admin-count">{users.totalElements} {users.totalElements === 1 ? 'cuenta' : 'cuentas'}</span>}</div>
-        <p className="admin-description">Consulta las cuentas y controla su acceso al sistema.</p>
         <div className="admin-user-filters" role="group" aria-label="Filtrar usuarios">
           <div className="admin-user-filter-heading">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/><circle cx="8" cy="7" r="1.5" fill="#182233"/><circle cx="15" cy="12" r="1.5" fill="#182233"/></svg>
