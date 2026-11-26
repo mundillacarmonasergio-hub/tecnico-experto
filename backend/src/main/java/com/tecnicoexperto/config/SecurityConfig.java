@@ -48,7 +48,8 @@ class SecurityConfig {
                 .sameSite("Strict"));
 
         http
-            .addFilterBefore(new ApiRateLimitFilter(), org.springframework.security.web.csrf.CsrfFilter.class)
+            .addFilterBefore(new ApiRateLimitFilter(environment.getProperty("app.rate-limit.auth-per-minute", Integer.class, 120),
+                    environment.getProperty("app.rate-limit.api-per-minute", Integer.class, 2400)), org.springframework.security.web.csrf.CsrfFilter.class)
             // Mantener el contrato previo de JWT sin cookies. Exigir CSRF
             // exclusivamente en las nuevas acciones de navegador con cookies.
             .csrf(csrf -> csrf
