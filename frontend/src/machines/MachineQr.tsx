@@ -46,8 +46,7 @@ export function MachineQr({ uid, name }: MachineQrProps) {
   }
 
   return (
-    <section className="machine-qr-section" aria-labelledby="machine-qr-heading">
-      <h2 id="machine-qr-heading">Código QR de la máquina</h2>
+    <section className="machine-qr-section" aria-label="Código QR de la máquina">
 
       <div className="machine-qr-label">
         <p className="machine-qr-label-heading">TÉCNICO EXPERTO</p>
