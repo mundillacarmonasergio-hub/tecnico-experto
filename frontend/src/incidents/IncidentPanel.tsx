@@ -203,7 +203,6 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
     </li>)}</ul>
     {canAct && <div className="incident-actions">
       {!own ? <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={() => void action('/participants/join')}>Incorporarme</button> : <>
-        <button className="incident-btn incident-btn--success" type="button" disabled={busy} onClick={() => void action('/participants/' + own.id + '/confirm')}>Sigo trabajando</button>
         <button className="incident-btn incident-btn--leave" type="button" disabled={busy} onClick={() => void action('/participants/' + own.id + '/leave')}>Finalizar mi participación</button>
       </>}
     </div>}
