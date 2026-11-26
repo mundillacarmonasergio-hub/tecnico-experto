@@ -9,49 +9,69 @@ permissions:
   contents: read
 jobs:
   evaluate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    name: Hardened candidates (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        platform: [linux/amd64, linux/arm64]
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Resolve official candidate image references
-        id: images
+      - name: Build PostgreSQL-only images from official sources
         shell: bash
         run: |
           set -euo pipefail
-          resolve() {
-            local tag="$1" digest
-            digest="$(docker buildx imagetools inspect "$tag" | awk '$1 == "Digest:" {print $2; exit}')"
-            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-            printf '%s@%s\n' "$tag" "$digest"
-          }
-          pg="$(resolve pgvector/pgvector:0.8.7-pg16-trixie)"
-          fw="$(resolve flyway/flyway:13.12.1-alpine)"
-          printf 'postgres=%s\nflyway=%s\n' "$pg" "$fw" >> "$GITHUB_OUTPUT"
-          printf 'PostgreSQL candidate: %s\nFlyway candidate: %s\n' "$pg" "$fw"
-      - name: Audit both candidates without ignoring unfixed CVEs
-        env:
-          PG_IMAGE: ${{ steps.images.outputs.postgres }}
-          FW_IMAGE: ${{ steps.images.outputs.flyway }}
-          PLATFORM: ${{ matrix.platform }}
-        run: |
-          status=0
-          for img in "$PG_IMAGE" "$FW_IMAGE"; do
-            docker run --rm ghcr.io/aquasecurity/trivy:0.72.0 image \
-              --image-src remote --platform "$PLATFORM" --scanners vuln \
-              --severity HIGH,CRITICAL --exit-code 1 "$img" || status=1
-          done
-          exit "$status"
-      - name: Test initialization and Flyway migration on disposable runner
-        if: always() && steps.images.outcome == 'success' && matrix.platform == 'linux/amd64'
-        env:
-          PG_IMAGE: ${{ steps.images.outputs.postgres }}
-          FW_IMAGE: ${{ steps.images.outputs.flyway }}
+          work="$(mktemp -d)"
+          pg_tag=postgres:16-alpine
+          pg_digest="$(docker buildx imagetools inspect "$pg_tag" | awk '$1 == "Digest:" {print $2; exit}')"
+          [[ "$pg_digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          pg_base="$pg_tag@$pg_digest"
+          # Resolve the upstream release to a commit, including annotated tags.
+          vector_commit="$(git ls-remote https://github.com/pgvector/pgvector.git 'refs/tags/v0.8.7^{}' | awk 'NR==1{print $1}')"
+          if [ -z "$vector_commit" ]; then
+            vector_commit="$(git ls-remote https://github.com/pgvector/pgvector.git refs/tags/v0.8.7 | awk 'NR==1{print $1}')"
+          fi
+          [[ "$vector_commit" =~ ^[a-f0-9]{40}$ ]]
+          printf 'PostgreSQL base: %s\npgvector source: %s\n' "$pg_base" "$vector_commit"
+          cat > "$work/Postgres.Dockerfile" <<'DOCKER'
+          ARG BASE
+          FROM ${BASE} AS builder
+          ARG VECTOR_COMMIT
+          RUN apk add --no-cache build-base git linux-headers
+          RUN git init /tmp/vector && cd /tmp/vector && \
+              git fetch --depth=1 https://github.com/pgvector/pgvector.git "$VECTOR_COMMIT" && \
+              git checkout --detach FETCH_HEAD && test "$(git rev-parse HEAD)" = "$VECTOR_COMMIT" && \
+              make -j2 OPTFLAGS="" with_llvm=no && make install DESTDIR=/out OPTFLAGS="" with_llvm=no
+          FROM ${BASE}
+          RUN apk upgrade --no-cache
+          COPY --from=builder /out/ /
+          DOCKER
+          docker build --build-arg BASE="$pg_base" --build-arg VECTOR_COMMIT="$vector_commit" \
+            -f "$work/Postgres.Dockerfile" -t tecnico-postgres-candidate:ci "$work"
+          fw_base=flyway/flyway:13.12.1@sha256:3b4fae57858ee25735230e42f426fd200144fedbe692ea7789aa3e50a7c11657
+          docker pull "$fw_base"
+          fw_user="$(docker image inspect --format '{{.Config.User}}' "$fw_base")"
+          fw_user="${fw_user:-0}"
+          cat > "$work/Flyway.Dockerfile" <<'DOCKER'
+          ARG BASE
+          FROM ${BASE}
+          ARG ORIGINAL_USER=0
+          USER 0
+          RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* && \
+              rm -rf /flyway/drivers/couchbase /flyway/drivers/gcp && \
+              rm -f /flyway/drivers/databricks-jdbc-3.4.2.jar /flyway/drivers/mssql-jdbc-12.10.2.jre11.jar
+          USER ${ORIGINAL_USER}
+          DOCKER
+          docker build --build-arg BASE="$fw_base" --build-arg ORIGINAL_USER="$fw_user" \
+            -f "$work/Flyway.Dockerfile" -t tecnico-flyway-candidate:ci "$work"
+      - name: Test initialization and Flyway migrations on disposable runner
         shell: bash
         run: |
           set -euo pipefail
@@ -61,13 +81,29 @@ jobs:
           echo "::add-mask::$DB_OWNER_PASSWORD"
           echo "::add-mask::$DB_APP_PASSWORD"
           override="$RUNNER_TEMP/candidate-compose.yml"
-          printf 'services:\n  postgres:\n    image: %s\n  flyway:\n    image: %s\n' "$PG_IMAGE" "$FW_IMAGE" > "$override"
+          printf 'services:\n  postgres:\n    image: tecnico-postgres-candidate:ci\n  flyway:\n    image: tecnico-flyway-candidate:ci\n' > "$override"
           compose=(docker compose --env-file /dev/null -p "security-candidate-${GITHUB_RUN_ID}" -f docker-compose.yml -f "$override")
-          # Cleanup applies ONLY to this uniquely named disposable CI project.
           trap '"${compose[@]}" down -v --remove-orphans' EXIT
           "${compose[@]}" up -d --wait postgres
           "${compose[@]}" run --rm flyway migrate
           "${compose[@]}" run --rm flyway validate
           "${compose[@]}" exec -T postgres psql -U "$DB_OWNER_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 \
             -c "SELECT current_setting('server_version'), extversion FROM pg_extension WHERE extname='vector';" \
-            -c "SELECT count(*) FROM public.flyway_schema_history WHERE success;"
+            -c "SELECT count(*) FROM public.flyway_schema_history WHERE success;" \
+            -c "SELECT '[1,2,3]'::vector <-> '[1,2,4]'::vector;"
+      - name: Scan built images, including all unfixed high and critical findings
+        if: success() || failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          status=0
+          for service in postgres flyway; do
+            docker save "tecnico-$service-candidate:ci" -o "$dir/image.tar"
+            docker run --rm --mount "type=bind,source=$dir,target=/images,readonly" \
+              ghcr.io/aquasecurity/trivy:0.72.0 image --input /images/image.tar \
+              --scanners vuln --severity HIGH,CRITICAL --exit-code 1 || status=1
+            rm "$dir/image.tar"
+          done
+          exit "$status"
