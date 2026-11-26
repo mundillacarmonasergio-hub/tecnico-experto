@@ -30,6 +30,7 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [revision, setRevision] = useState(0)
+  const [syncError, setSyncError] = useState('')
   const request = useCallback(async <T,>(path: string, method = 'GET', body?: object): Promise<T> => {
     const send = (token: string) => fetch(path, { method, headers: { Authorization: 'Bearer ' + token,
       ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -50,30 +51,55 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
   }, [accessToken, onRefresh])
 
   useEffect(() => {
+    if (busy) return
     let cancelled = false
-    void (async () => {
+    let running = false
+    async function sync() {
+      if (cancelled || running) return
+      running = true
       try {
         const me = await request<{ id: string; role: Role }>('/api/users/me')
         if (cancelled) return
         setProfile(me)
-        if (me.role !== 'ADMIN') return
+        if (me.role !== 'ADMIN') {
+          setUsers(null); setMachines(null); setIncidents(null); setSyncError('')
+          return
+        }
         if (tab === 'users') {
           const data = await request<Page<User>>('/api/users?size=20&page=' + up)
-          if (!cancelled) setUsers(data)
+          if (!cancelled) {
+            if (up > 0 && up >= data.totalPages) setUp(Math.max(0, data.totalPages - 1))
+            else setUsers(data)
+          }
         } else {
-          const data = await request<Page<Machine>>('/api/machines?size=20&page=' + mp)
-          if (!cancelled) setMachines(data)
-          if (incidentMachine) {
-            const rows = await request<Page<Incident>>('/api/machines/' + encodeURIComponent(incidentMachine) + '/incidents?size=20&page=' + incidentPage)
-            if (!cancelled) setIncidents(rows)
+          const [data, rows] = await Promise.all([
+            request<Page<Machine>>('/api/machines?size=20&page=' + mp),
+            incidentMachine ? request<Page<Incident>>('/api/machines/' + encodeURIComponent(incidentMachine) + '/incidents?size=20&page=' + incidentPage) : Promise.resolve(null),
+          ])
+          if (!cancelled) {
+            if (mp > 0 && mp >= data.totalPages) setMp(Math.max(0, data.totalPages - 1))
+            else setMachines(data)
+            if (rows && incidentPage > 0 && incidentPage >= rows.totalPages) setIncidentPage(Math.max(0, rows.totalPages - 1))
+            else setIncidents(rows)
           }
         }
+        if (!cancelled) setSyncError('')
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Error de conexión')
-      }
-    })()
-    return () => { cancelled = true }
-  }, [request, tab, up, mp, revision, incidentMachine, incidentPage])
+        if (!cancelled) setSyncError(e instanceof Error ? e.message : 'Error de conexión')
+      } finally { running = false }
+    }
+    const syncVisible = () => { if (!document.hidden) void sync() }
+    void sync()
+    const timer = window.setInterval(syncVisible, 5000)
+    window.addEventListener('focus', syncVisible)
+    document.addEventListener('visibilitychange', syncVisible)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      window.removeEventListener('focus', syncVisible)
+      document.removeEventListener('visibilitychange', syncVisible)
+    }
+  }, [request, tab, up, mp, revision, incidentMachine, incidentPage, busy])
 
   // Desplazar una sola vez por acción, tras renderizar su destino.
   useEffect(() => {
@@ -130,12 +156,13 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
       <p>Gestiona las cuentas de usuario, el inventario de maquinaria y el acceso a sus incidencias.</p>
     </header>
     {error && <p role="alert" className="admin-feedback admin-feedback--error">{error}</p>}
+    {syncError && <p role="status" className="admin-feedback admin-feedback--error">No se pudo sincronizar: {syncError}. Se volverá a intentar automáticamente.</p>}
     {notice && <p role="status" className="admin-feedback admin-feedback--success">{notice}</p>}
     {!profile ? <p>Verificando permisos…</p> : profile.role !== 'ADMIN' ? <p>Acceso reservado a administradores.</p> : <>
       <div className="admin-tabs admin-navigation" aria-label="Secciones de administración">
         <button type="button" aria-pressed={tab === 'users'} onClick={() => { setTab('users'); setError('') }}>Usuarios</button>
         <button type="button" aria-pressed={tab === 'machines'} onClick={() => { setTab('machines'); setError('') }}>Máquinas e incidencias</button>
-        <button className="admin-refresh" type="button" onClick={() => { setError(''); setRevision(n => n + 1) }}>Actualizar</button>
+        <span className="admin-sync-indicator"><i aria-hidden="true" />{syncError ? 'Sincronización pendiente' : 'Actualización automática'}</span>
       </div>
       {tab === 'users' ? <>
         <section className="admin-section" aria-labelledby="admin-create-user">
@@ -154,18 +181,29 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
         <section className="admin-section" aria-labelledby="admin-user-list">
         <div className="admin-section-heading"><h2 id="admin-user-list">Usuarios registrados</h2>{users && <span className="admin-count">{users.totalElements} {users.totalElements === 1 ? 'cuenta' : 'cuentas'}</span>}</div>
         <p className="admin-description">Consulta las cuentas y controla su acceso al sistema.</p>
-        <div className="admin-table admin-responsive-table admin-users-table"><table><thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead>
-          <tbody>{users?.content.map(u => <tr key={u.id}><td data-label="Usuario" className="admin-identifier"><span>{u.username}</span></td><td data-label="Nombre"><span>{u.displayName}</span></td><td data-label="Rol"><span className="admin-role">{u.role}</span></td><td data-label="Estado"><span className={u.enabled ? 'admin-state admin-state--active' : 'admin-state admin-state--inactive'}>{u.enabled ? 'Activo' : 'Desactivado'}</span></td><td data-label="Acciones" className="admin-action-cell">{u.id === profile.id ? <span className="admin-own-account">Tu cuenta</span> : <div className="admin-row-actions">
-            <button className={u.enabled ? 'admin-deactivate' : 'admin-enable'} disabled={busy || u.id === profile.id} onClick={() => {
-              if (u.enabled && !window.confirm('¿Desactivar esta cuenta?')) return
-              void action(async () => { await request('/api/users/' + u.id + (u.enabled ? '/disable' : '/enable'), 'POST') }, 'Estado actualizado.')
-            }}>{u.enabled ? 'Desactivar' : 'Activar'}</button>
-            <button className="admin-danger" disabled={busy || u.id === profile.id} onClick={() => {
-              if (!window.confirm('¿Eliminar definitivamente al usuario ' + u.username + '? No se puede deshacer. Si tiene historial asociado, se bloqueará.')) return
-              void action(async () => { await request('/api/users/' + u.id, 'DELETE'); setUp(0) }, 'Usuario eliminado.')
-            }}>Eliminar</button></div>}</td></tr>)}
-          {!users?.content.length && <tr><td colSpan={5} className="admin-empty">{users ? 'No hay usuarios en esta página.' : 'Listado aún no disponible.'}</td></tr>}
-          </tbody></table></div>
+        <ul className="admin-user-list" aria-label="Usuarios registrados">
+          {users?.content.map(u => <li className="admin-user-row" key={u.id}>
+            <div className="admin-user-identity">
+              <div className="admin-user-avatar" aria-hidden="true">{(u.displayName || u.username).trim().split(/\s+/).slice(0, 2).map(n => n.charAt(0)).join('').toUpperCase() || 'U'}</div>
+              <div className="admin-user-name"><strong>{u.displayName}</strong><span>@{u.username}</span></div>
+            </div>
+            <div className="admin-user-tags">
+              <span className="admin-role">{u.role === 'ADMIN' ? 'Administrador' : u.role === 'TECNICO' ? 'Técnico' : 'Operario'}</span>
+              <span className={u.enabled ? 'admin-state admin-state--active' : 'admin-state admin-state--inactive'}>{u.enabled ? 'Activo' : 'Desactivado'}</span>
+            </div>
+            <div className="admin-user-actions">{u.id === profile.id ? <span className="admin-own-account">Tu cuenta</span> : <div className="admin-row-actions">
+              <button className={u.enabled ? 'admin-deactivate' : 'admin-enable'} disabled={busy} onClick={() => {
+                if (u.enabled && !window.confirm('¿Desactivar esta cuenta?')) return
+                void action(async () => { await request('/api/users/' + u.id + (u.enabled ? '/disable' : '/enable'), 'POST') }, 'Estado actualizado.')
+              }}>{u.enabled ? 'Desactivar' : 'Activar'}</button>
+              <button className="admin-danger" disabled={busy} onClick={() => {
+                if (!window.confirm('¿Eliminar definitivamente al usuario ' + u.username + '? No se puede deshacer. Si tiene historial asociado, se bloqueará.')) return
+                void action(async () => { await request('/api/users/' + u.id, 'DELETE'); setUp(0) }, 'Usuario eliminado.')
+              }}>Eliminar</button>
+            </div>}</div>
+          </li>)}
+          {!users?.content.length && <li className="admin-user-empty">{users ? 'No hay usuarios en esta página.' : 'Cargando usuarios…'}</li>}
+        </ul>
         {users && users.totalPages > 1 && <div className="admin-tabs admin-pagination"><button disabled={up === 0} onClick={() => setUp(n => n - 1)}>Anterior</button><span>Página {up + 1}</span><button disabled={!users || up + 1 >= users.totalPages} onClick={() => setUp(n => n + 1)}>Siguiente</button></div>}
         </section>
       </> : <>
