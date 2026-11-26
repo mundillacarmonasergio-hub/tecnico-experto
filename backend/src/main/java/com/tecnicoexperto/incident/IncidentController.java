@@ -89,6 +89,19 @@ public class IncidentController {
         return service.leave(id, participationId, actor(jwt), privileged(jwt));
     }
 
+    @GetMapping("/api/incidents/{id}/downtime")
+    public ResponseEntity<com.tecnicoexperto.downtime.DowntimeResponse> linkedDowntime(
+            @PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return service.linkedDowntime(id, actor(jwt), privileged(jwt))
+                .map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @PostMapping("/api/incidents/{id}/downtime")
+    public com.tecnicoexperto.downtime.DowntimeResponse registerDowntime(
+            @PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return service.registerDowntime(id, actor(jwt), privileged(jwt));
+    }
+
     @PostMapping("/api/incidents/{id}/confirm-production")
     public IncidentResponse confirmProduction(@PathVariable UUID id,
             @Valid @RequestBody ConfirmProductionRequest request, @AuthenticationPrincipal Jwt jwt) {
