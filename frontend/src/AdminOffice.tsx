@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { Machine } from './machines/api'
+import { DowntimeHistory } from './machines/DowntimeHistory'
 import type { Page, Incident } from './incidents/api'
 import './AdminOffice.css'
 
@@ -22,6 +23,7 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
   const [up, setUp] = useState(0)
   const [mp, setMp] = useState(0)
   const [incidentMachine, setIncidentMachine] = useState<string | null>(null)
+  const [downtimeMachine, setDowntimeMachine] = useState<string | null>(null)
   const [scrollTarget, setScrollTarget] = useState<{ id: string } | null>(null)
   const [incidentPage, setIncidentPage] = useState(0)
   const [incidents, setIncidents] = useState<Page<Incident> | null>(null)
@@ -140,7 +142,15 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
     resetUserPage()
   }
 
+  function toggleDowntimeHistory(uid: string) {
+    const closing = downtimeMachine === uid
+    setIncidentMachine(null); setIncidents(null); setIncidentPage(0)
+    setDowntimeMachine(closing ? null : uid)
+    setScrollTarget({ id: closing ? 'admin-machine-row-' + uid : 'admin-downtime-section' })
+  }
+
   function toggleMachineIncidents(uid: string) {
+    setDowntimeMachine(null)
     const closing = incidentMachine === uid
     setIncidents(null)
     setIncidentPage(0)
@@ -320,12 +330,15 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
               void action(async () => {
                 await request('/api/machines/' + encodeURIComponent(m.uid), 'DELETE')
                 if (incidentMachine === m.uid) { setIncidentMachine(null); setIncidents(null) }
+                if (downtimeMachine === m.uid) setDowntimeMachine(null)
                 if (mf.uid === m.uid) { setMf(emptyMachine); setEditing(false) }
                 setMp(0)
               }, 'Máquina eliminada.')
             }}>Eliminar</button>
             <button className="admin-machine-tool" type="button" aria-expanded={incidentMachine === m.uid} aria-controls={incidentMachine === m.uid ? 'admin-incident-section' : undefined} disabled={busy}
               onClick={() => toggleMachineIncidents(m.uid)}>{incidentMachine === m.uid ? 'Ocultar incidencias' : 'Gestionar incidencias'}</button>
+            <button className="admin-machine-tool" type="button" aria-expanded={downtimeMachine === m.uid} aria-controls={downtimeMachine === m.uid ? 'admin-downtime-section' : undefined} disabled={busy}
+              onClick={() => toggleDowntimeHistory(m.uid)}>{downtimeMachine === m.uid ? 'Ocultar paradas' : 'Historial de paradas'}</button>
             <Link className="admin-action-link admin-machine-tool" to={'/machines/' + encodeURIComponent(m.uid)}>Consultar ficha</Link>
             <Link className="admin-action-link admin-machine-tool" to={'/admin/machines/' + encodeURIComponent(m.uid) + '/qr'}>Generar o imprimir QR</Link>
               </div>
@@ -335,6 +348,7 @@ export function AdminOffice({ accessToken, onRefresh }: Props) {
         </ul>
         {machines && machines.totalPages > 1 && <div className="admin-tabs admin-pagination"><button disabled={mp === 0} onClick={() => setMp(n => n - 1)}>Anterior</button><span>Página {mp + 1}</span><button disabled={!machines || mp + 1 >= machines.totalPages} onClick={() => setMp(n => n + 1)}>Siguiente</button></div>}
         </section>
+        {downtimeMachine && <DowntimeHistory key={downtimeMachine} uid={downtimeMachine} request={request} onClose={() => toggleDowntimeHistory(downtimeMachine)} />}
         {incidentMachine && <section id="admin-incident-section" className="admin-section admin-scroll-target" aria-labelledby="admin-incident-list">
           <div className="admin-section-heading">
             <h2 id="admin-incident-list">Incidencias · {incidentMachine}</h2>
