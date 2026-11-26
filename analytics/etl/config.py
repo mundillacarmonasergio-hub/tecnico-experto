@@ -40,7 +40,7 @@ def normalized_host(hostname: str) -> str:
 
 def settings() -> tuple[DatabaseSettings, DatabaseSettings]:
     src = DatabaseSettings(os.environ.get("DB_HOST", "127.0.0.1"), port("DB_PORT", 5432),
-                           required("DB_NAME"), required("DB_APP_USER"), required("DB_APP_PASSWORD"))
+                           required("DB_NAME"), required("ETL_DB_USER"), required("ETL_DB_PASSWORD"))
     dw = DatabaseSettings(os.environ.get("DW_HOST", "127.0.0.1"), port("DW_PORT", 5434),
                           required("DW_DB_NAME"), required("DW_DB_USER"), required("DW_DB_PASSWORD"))
     if (normalized_host(src.host), src.port, src.dbname) == (normalized_host(dw.host), dw.port, dw.dbname):

@@ -14,7 +14,7 @@ class DatabaseConfig:
 
 
 def database_config() -> DatabaseConfig:
-    required = ("DB_NAME", "DB_APP_USER", "DB_APP_PASSWORD")
+    required = ("DB_NAME", "AI_DB_USER", "AI_DB_PASSWORD")
     missing = [name for name in required if not os.environ.get(name)]
     if missing:
         raise ValueError("Falta configuración de BD: " + ", ".join(missing))
@@ -22,6 +22,6 @@ def database_config() -> DatabaseConfig:
         host=os.environ.get("DB_HOST", "127.0.0.1"),
         port=int(os.environ.get("DB_PORT", "5432")),
         dbname=os.environ["DB_NAME"],
-        user=os.environ["DB_APP_USER"],
-        password=os.environ["DB_APP_PASSWORD"],
+        user=os.environ["AI_DB_USER"],
+        password=os.environ["AI_DB_PASSWORD"],
     )

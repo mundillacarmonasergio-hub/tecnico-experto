@@ -3,7 +3,7 @@ from etl.config import settings
 
 
 def test_missing_dw_configuration(monkeypatch):
-    for key in ("DB_NAME", "DB_APP_USER", "DB_APP_PASSWORD"):
+    for key in ("DB_NAME", "ETL_DB_USER", "ETL_DB_PASSWORD"):
         monkeypatch.setenv(key, "source")
     for key in ("DW_DB_NAME", "DW_DB_USER", "DW_DB_PASSWORD"):
         monkeypatch.delenv(key, raising=False)
@@ -14,7 +14,7 @@ def test_missing_dw_configuration(monkeypatch):
 def test_same_database_forbidden(monkeypatch):
     values = {
         "DB_HOST": "localhost", "DB_PORT": "5432", "DB_NAME": "tecnico",
-        "DB_APP_USER": "app", "DB_APP_PASSWORD": "test",
+        "ETL_DB_USER": "app", "ETL_DB_PASSWORD": "test",
         "DW_HOST": "127.0.0.1", "DW_PORT": "5432", "DW_DB_NAME": "tecnico",
         "DW_DB_USER": "dw", "DW_DB_PASSWORD": "test",
     }

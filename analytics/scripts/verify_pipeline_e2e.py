@@ -36,8 +36,8 @@ def use_disposable_databases(source_name: str, warehouse_name: str):
         "DB_HOST": os.environ.get("DW_HOST", "127.0.0.1"),
         "DB_PORT": os.environ.get("DW_PORT", "5434"),
         "DB_NAME": source_name,
-        "DB_APP_USER": os.environ["DW_DB_USER"],
-        "DB_APP_PASSWORD": os.environ["DW_DB_PASSWORD"],
+        "ETL_DB_USER": os.environ["DW_DB_USER"],
+        "ETL_DB_PASSWORD": os.environ["DW_DB_PASSWORD"],
         "DW_DB_NAME": warehouse_name,
     }
     old = {key: os.environ.get(key) for key in values}

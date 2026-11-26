@@ -44,6 +44,12 @@ jobs:
           "${compose[@]}" up -d --no-build --wait postgres
           "${compose[@]}" run --rm flyway migrate
           "${compose[@]}" run --rm flyway validate
+          export AI_DB_USER=tecnico_ai ETL_DB_USER=tecnico_etl
+          export AI_DB_PASSWORD="$(openssl rand -hex 32)" ETL_DB_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$AI_DB_PASSWORD"
+          echo "::add-mask::$ETL_DB_PASSWORD"
+          DB_SECURITY_PROJECT="security-candidate-${GITHUB_RUN_ID}" bash scripts/configure-db-roles.sh
+          DB_SECURITY_PROJECT="security-candidate-${GITHUB_RUN_ID}" bash scripts/configure-db-roles.sh
           # Verify the server actually runs as the non-root postgres account.
           "${compose[@]}" exec -T postgres sh -ec 'uid="$(awk "/^Uid:/ {print \$2}" /proc/1/status)"; test "$uid" = "$(id -u postgres)"; test "$uid" != 0'
           "${compose[@]}" restart postgres
