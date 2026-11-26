@@ -22,6 +22,8 @@ public class IncidentParticipant {
     private Instant lastConfirmationAt;
     @Column(name = "reminder_due_at", nullable = false, columnDefinition = "timestamptz")
     private Instant reminderDueAt;
+    @Column(name = "reminder_stage", nullable = false)
+    private short reminderStage;
     @Enumerated(EnumType.STRING)
     @Column(name = "exit_reason", columnDefinition = "text")
     private ParticipantExitReason exitReason;
@@ -39,8 +41,12 @@ public class IncidentParticipant {
 
     void confirm(Instant now) {
         requireActiveAndChronological(now);
+        // Una respuesta repetida o adelantada no consume otra etapa.
+        if (now.isBefore(reminderDueAt)) return;
+        if (isExpired(now)) throw new IllegalStateException("Plazo de confirmación terminado");
         lastConfirmationAt = now;
-        reminderDueAt = now.plusSeconds(3600);
+        reminderStage = (short) Math.min(2, reminderStage + 1);
+        reminderDueAt = now.plusSeconds(reminderStage == 1 ? 1800 : 900);
     }
 
     void leave(Instant now, ParticipantExitReason reason) {
