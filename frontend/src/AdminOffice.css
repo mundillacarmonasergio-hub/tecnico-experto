@@ -168,3 +168,40 @@
 @container admin-office (max-width: 270px) {
   .admin-machine-card .admin-machine-actions { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Directorio de cuentas: un único listado con separadores finos y sin franjas. */
+.admin-sync-indicator { margin-left: auto; display: inline-flex; align-items: center; gap: .45rem; padding: .45rem .65rem; color: #aebed2; font-size: .74rem; }
+.admin-sync-indicator i { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: #93b4df; }
+.admin-user-list { list-style: none; padding: 0; margin: 1.15rem 0 0; background: #182233; border: 1px solid #475569; border-radius: .8rem; }
+.admin-user-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .85fr) minmax(0, 1fr); align-items: center; gap: .85rem; padding: .9rem 1rem; }
+.admin-user-row + .admin-user-row { border-top: 1px solid #334155; }
+.admin-user-row:hover { background: #1b2839; }
+.admin-user-row:first-child { border-radius: .75rem .75rem 0 0; }
+.admin-user-row:last-child { border-radius: 0 0 .75rem .75rem; }
+.admin-user-row:only-child { border-radius: .75rem; }
+.admin-user-identity { display: flex; align-items: center; gap: .7rem; min-width: 0; }
+.admin-user-avatar { width: 40px; height: 40px; flex: 0 0 40px; display: grid; place-items: center; background: #28364e; border: 1px solid #5b7499; border-radius: 50%; color: #dbeafe; font-size: .8rem; font-weight: 650; box-sizing: border-box; }
+.admin-user-name { display: grid; gap: .2rem; min-width: 0; }
+.admin-user-name strong { font-size: .9rem; line-height: 1.35; color: #f1f5f9; overflow-wrap: anywhere; }
+.admin-user-name > span { font-size: .75rem; color: #aebed2; line-height: 1.35; overflow-wrap: anywhere; }
+.admin-user-tags { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.admin-user-tags .admin-role, .admin-user-tags .admin-state { font-size: .73rem; padding: .22rem .45rem; line-height: 1.4; }
+.admin-user-actions { min-width: 0; justify-self: end; }
+.admin-user-actions .admin-row-actions { justify-content: flex-end; gap: .4rem; }
+.admin-office .admin-user-actions button { min-height: 40px; padding: .45rem .65rem; font-size: .78rem; }
+.admin-office .admin-user-actions button.admin-danger { background: transparent; border-color: #9f474e; color: #fca5a5; }
+.admin-office .admin-user-actions button.admin-danger:hover:not(:disabled) { background: #7f1d1d; color: #fff; }
+.admin-user-empty { padding: 1.4rem .8rem; color: #aebed2; text-align: center; font-size: .85rem; }
+@container admin-office (max-width: 780px) {
+  .admin-user-row { grid-template-columns: minmax(0, 1fr) auto; gap: .65rem .8rem; padding: .8rem; }
+  .admin-user-tags { grid-column: 1; padding-left: 3.2rem; }
+  .admin-user-actions { grid-column: 2; grid-row: 1 / 3; }
+}
+@container admin-office (max-width: 480px) {
+  .admin-user-row { grid-template-columns: minmax(0, 1fr); gap: .65rem; }
+  .admin-user-tags { padding-left: 0; }
+  .admin-user-actions { grid-row: auto; grid-column: 1; justify-self: stretch; }
+  .admin-user-actions .admin-row-actions { justify-content: flex-start; }
+  .admin-office .admin-user-actions button { min-height: 44px; }
+  .admin-sync-indicator { margin-left: 0; }
+}
