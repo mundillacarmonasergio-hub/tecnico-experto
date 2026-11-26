@@ -34,7 +34,10 @@ class SecurityConfig {
     private boolean secureCookie;
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, org.springframework.core.env.Environment environment) throws Exception {
+        if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("prod")) && !secureCookie) {
+            throw new IllegalStateException("Las cookies Secure son obligatorias en producción");
+        }
         // La cookie CSRF es independiente de la cookie HttpOnly del refresh token.
         // Se obtiene el valor CSRF de GET /api/auth/browser/csrf, no leyendo cookies.
         CookieCsrfTokenRepository csrfRepo = new CookieCsrfTokenRepository();
@@ -45,6 +48,7 @@ class SecurityConfig {
                 .sameSite("Strict"));
 
         http
+            .addFilterBefore(new ApiRateLimitFilter(), org.springframework.security.web.csrf.CsrfFilter.class)
             // Mantener el contrato previo de JWT sin cookies. Exigir CSRF
             // exclusivamente en las nuevas acciones de navegador con cookies.
             .csrf(csrf -> csrf
@@ -66,6 +70,7 @@ class SecurityConfig {
                     "/api/auth/browser/logout").permitAll()
                 .requestMatchers("/api/users/me").authenticated()
                 .requestMatchers("/api/users", "/api/users/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/machines/*/downtimes/history").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET,
                     "/api/machines", "/api/machines/**").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/machines/*/incidents", "/api/machines/*/downtimes").authenticated()
