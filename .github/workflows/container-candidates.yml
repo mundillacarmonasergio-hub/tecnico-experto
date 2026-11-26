@@ -4,9 +4,15 @@ on:
     branches: [main, 'feat/**']
     paths:
       - '.github/workflows/container-candidates.yml'
+      - 'deploy/docker/**'
+      - 'docker-compose.yml'
+      - 'docker-compose.hardened.yml'
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: hardened-images-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   evaluate:
     name: Hardened candidates (${{ matrix.platform }})
@@ -29,49 +35,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          work="$(mktemp -d)"
-          # Exact references successfully built on ARM64 in run 45902184114.
-          pg_base=postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
-          vector_commit=f37c13f68b57d2c3472b2214fbcff699d6d34876
-          printf 'PostgreSQL base: %s\npgvector source: %s\n' "$pg_base" "$vector_commit"
-          cat > "$work/Postgres.Dockerfile" <<'DOCKER'
-          ARG BASE
-          FROM ${BASE} AS builder
-          ARG VECTOR_COMMIT
-          RUN apk add --no-cache build-base git linux-headers
-          RUN git init /tmp/vector && cd /tmp/vector && \
-              git fetch --depth=1 https://github.com/pgvector/pgvector.git "$VECTOR_COMMIT" && \
-              git checkout --detach FETCH_HEAD && test "$(git rev-parse HEAD)" = "$VECTOR_COMMIT" && \
-              make -j2 OPTFLAGS="" with_llvm=no && make install DESTDIR=/out OPTFLAGS="" with_llvm=no
-          FROM ${BASE}
-          # Alpine's native C implementation replaces the vulnerable Go binary.
-          # Keep the upstream entrypoint's gosu command contract and UID drop.
-          RUN apk upgrade --no-cache && apk add --no-cache su-exec && \
-              rm -f /usr/local/bin/gosu /usr/local/bin/su-exec && \
-              test -x /sbin/su-exec && ln -s /sbin/su-exec /usr/local/bin/gosu && \
-              test "$(gosu postgres id -u)" = "$(id -u postgres)" && \
-              test "$(gosu postgres id -g)" = "$(id -g postgres)" && \
-              test "$(id -u postgres)" != 0
-          COPY --from=builder /out/ /
-          DOCKER
-          docker build --build-arg BASE="$pg_base" --build-arg VECTOR_COMMIT="$vector_commit" \
-            -f "$work/Postgres.Dockerfile" -t tecnico-postgres-candidate:ci "$work"
+          docker build -f deploy/docker/postgres.Dockerfile -t tecnico-postgres-hardened:local deploy/docker
           fw_base=flyway/flyway:13.12.1@sha256:3b4fae57858ee25735230e42f426fd200144fedbe692ea7789aa3e50a7c11657
           docker pull "$fw_base"
           fw_user="$(docker image inspect --format '{{.Config.User}}' "$fw_base")"
           fw_user="${fw_user:-0}"
-          cat > "$work/Flyway.Dockerfile" <<'DOCKER'
-          ARG BASE
-          FROM ${BASE}
-          ARG ORIGINAL_USER=0
-          USER 0
-          RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* && \
-              rm -rf /flyway/drivers/couchbase /flyway/drivers/gcp && \
-              rm -f /flyway/drivers/databricks-jdbc-3.4.2.jar /flyway/drivers/mssql-jdbc-12.10.2.jre11.jar
-          USER ${ORIGINAL_USER}
-          DOCKER
-          docker build --build-arg BASE="$fw_base" --build-arg ORIGINAL_USER="$fw_user" \
-            -f "$work/Flyway.Dockerfile" -t tecnico-flyway-candidate:ci "$work"
+          [[ "$fw_user" =~ ^[a-zA-Z0-9_.:-]+$ ]]
+          printf 'FLYWAY_ORIGINAL_USER=%s\n' "$fw_user" >> "$GITHUB_ENV"
+          docker build --build-arg ORIGINAL_USER="$fw_user" \
+            -f deploy/docker/flyway.Dockerfile -t tecnico-flyway-hardened:local deploy/docker
+          # Assert the PostgreSQL image contains no inherited old Go executable.
+          docker run --rm --entrypoint /bin/sh tecnico-postgres-hardened:local -ec \
+            'test ! -L /usr/local/bin/gosu; cmp /sbin/su-exec /usr/local/bin/gosu; test -s /lib/apk/db/installed'
       - name: Test initialization and Flyway migrations on disposable runner
         shell: bash
         run: |
@@ -81,17 +56,16 @@ jobs:
           export DB_APP_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::$DB_OWNER_PASSWORD"
           echo "::add-mask::$DB_APP_PASSWORD"
-          override="$RUNNER_TEMP/candidate-compose.yml"
-          printf 'services:\n  postgres:\n    image: tecnico-postgres-candidate:ci\n  flyway:\n    image: tecnico-flyway-candidate:ci\n' > "$override"
-          compose=(docker compose --env-file /dev/null -p "security-candidate-${GITHUB_RUN_ID}" -f docker-compose.yml -f "$override")
+          compose=(docker compose --env-file /dev/null -p "security-candidate-${GITHUB_RUN_ID}" -f docker-compose.yml -f docker-compose.hardened.yml)
+          "${compose[@]}" config --format json | python3 -c 'import json,sys; c=json.load(sys.stdin); v=[x for x in c["services"]["postgres"]["volumes"] if x["target"]=="/var/lib/postgresql/data"]; assert len(v)==1 and v[0]["source"]=="pgdata_hardened", "Unexpected PostgreSQL volume"'
           trap '"${compose[@]}" down -v --remove-orphans' EXIT
-          "${compose[@]}" up -d --wait postgres
+          "${compose[@]}" up -d --no-build --wait postgres
           "${compose[@]}" run --rm flyway migrate
           "${compose[@]}" run --rm flyway validate
           # Verify the server actually runs as the non-root postgres account.
           "${compose[@]}" exec -T postgres sh -ec 'uid="$(awk "/^Uid:/ {print \$2}" /proc/1/status)"; test "$uid" = "$(id -u postgres)"; test "$uid" != 0'
           "${compose[@]}" restart postgres
-          "${compose[@]}" up -d --wait postgres
+          "${compose[@]}" up -d --no-build --wait postgres
           "${compose[@]}" exec -T postgres psql -U "$DB_OWNER_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 \
             -c "SELECT current_setting('server_version'), extversion FROM pg_extension WHERE extname='vector';" \
             -c "SELECT count(*) FROM public.flyway_schema_history WHERE success;" \
@@ -105,7 +79,7 @@ jobs:
           trap 'rm -rf "$dir"' EXIT
           status=0
           for service in postgres flyway; do
-            docker save "tecnico-$service-candidate:ci" -o "$dir/image.tar"
+            docker save "tecnico-$service-hardened:local" -o "$dir/image.tar"
             docker run --rm --mount "type=bind,source=$dir,target=/images,readonly" \
               ghcr.io/aquasecurity/trivy:0.72.0 image --input /images/image.tar \
               --scanners vuln --severity HIGH,CRITICAL --exit-code 1 || status=1
