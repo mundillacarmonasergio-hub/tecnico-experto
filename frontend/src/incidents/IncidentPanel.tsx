@@ -16,6 +16,7 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
   const [open, setOpen] = useState<Incident[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [symptom, setSymptom] = useState('')
+  const [productionStopped, setProductionStopped] = useState<boolean | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -45,12 +46,13 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || !symptom.trim()) return
+    if (busy || !symptom.trim() || productionStopped === null) return
     setBusy(true); setError('')
     try {
-      const item = await request<Incident>(base, 'POST', { symptomText: symptom.trim() })
+      const item = await request<Incident>(base, 'POST', { symptomText: symptom.trim(), productionStopped })
       setHistory(previous => [item, ...previous.filter(i => i.id !== item.id)])
-      setSymptom(''); setSelected(item.id); setRevision(v => v + 1)
+      setSymptom(''); setProductionStopped(null); setSelected(item.id); setRevision(v => v + 1)
+      window.dispatchEvent(new Event('machine-downtime-changed'))
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo crear la incidencia') }
     finally { setBusy(false) }
   }
@@ -104,7 +106,12 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
         <label htmlFor="incident-symptom">Describir una avería diferente</label>
         <textarea id="incident-symptom" rows={3} maxLength={2000} required value={symptom}
           onChange={event => setSymptom(event.target.value)} />
-        <button className="incident-btn incident-btn--primary" type="submit" disabled={busy}>Registrar nueva incidencia</button>
+        <fieldset className="incident-production-question" disabled={busy}>
+          <legend>¿La máquina ha dejado de producir por esta avería?</legend>
+          <label><input type="radio" name="production-stopped" required checked={productionStopped === true} onChange={() => setProductionStopped(true)} /> Sí, está parada</label>
+          <label><input type="radio" name="production-stopped" required checked={productionStopped === false} onChange={() => setProductionStopped(false)} /> No, no ha provocado una parada</label>
+        </fieldset>
+        <button className="incident-btn incident-btn--primary" type="submit" disabled={busy || productionStopped === null}>Registrar nueva incidencia</button>
       </form>
     </>}
     <h3>Otras incidencias visibles</h3>
