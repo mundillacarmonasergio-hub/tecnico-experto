@@ -112,7 +112,13 @@ La numeración anterior refleja la nueva planificación; [docs/ROADMAP.md](docs/
 
 Requisitos: Docker y Docker Compose. Desde la raíz, configura `.env` según `.env.example`, con credenciales propias. No sobrescribas una configuración existente ni subas secretos al repositorio.
 
+Para una instalación existente, sigue [la migración segura](docs/HARDENED-DATABASE.md). No reutilices el volumen Debian en Alpine.
+
+Solo para una instalación nueva sin datos anteriores:
+
 ```bash
+bash scripts/build-hardened-images.sh
+docker volume create tecnico-experto_pgdata_hardened
 docker compose up -d postgres
 docker compose run --rm flyway
 ```

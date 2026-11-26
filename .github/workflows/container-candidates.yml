@@ -1,18 +1,9 @@
 name: Container candidate evaluation
 on:
-  push:
-    branches: [main, 'feat/**']
-    paths:
-      - '.github/workflows/container-candidates.yml'
-      - 'deploy/docker/**'
-      - 'docker-compose.yml'
-      - 'docker-compose.hardened.yml'
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
-concurrency:
-  group: hardened-images-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   evaluate:
     name: Hardened candidates (${{ matrix.platform }})
@@ -35,18 +26,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker build -f deploy/docker/postgres.Dockerfile -t tecnico-postgres-hardened:local deploy/docker
-          fw_base=flyway/flyway:13.12.1@sha256:3b4fae57858ee25735230e42f426fd200144fedbe692ea7789aa3e50a7c11657
-          docker pull "$fw_base"
-          fw_user="$(docker image inspect --format '{{.Config.User}}' "$fw_base")"
-          fw_user="${fw_user:-0}"
-          [[ "$fw_user" =~ ^[a-zA-Z0-9_.:-]+$ ]]
-          printf 'FLYWAY_ORIGINAL_USER=%s\n' "$fw_user" >> "$GITHUB_ENV"
-          docker build --build-arg ORIGINAL_USER="$fw_user" \
-            -f deploy/docker/flyway.Dockerfile -t tecnico-flyway-hardened:local deploy/docker
-          # Assert the PostgreSQL image contains no inherited old Go executable.
-          docker run --rm --entrypoint /bin/sh tecnico-postgres-hardened:local -ec \
-            'test ! -L /usr/local/bin/gosu; cmp /sbin/su-exec /usr/local/bin/gosu; test -s /lib/apk/db/installed'
+          bash scripts/build-hardened-images.sh
       - name: Test initialization and Flyway migrations on disposable runner
         shell: bash
         run: |
@@ -56,9 +36,11 @@ jobs:
           export DB_APP_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::$DB_OWNER_PASSWORD"
           echo "::add-mask::$DB_APP_PASSWORD"
-          compose=(docker compose --env-file /dev/null -p "security-candidate-${GITHUB_RUN_ID}" -f docker-compose.yml -f docker-compose.hardened.yml)
+          export HARDENED_DB_VOLUME="security-candidate-${GITHUB_RUN_ID}-${RUNNER_ARCH}"
+          docker volume create "$HARDENED_DB_VOLUME" >/dev/null
+          compose=(docker compose --env-file /dev/null -p "security-candidate-${GITHUB_RUN_ID}" -f docker-compose.yml)
           "${compose[@]}" config --format json | python3 -c 'import json,sys; c=json.load(sys.stdin); v=[x for x in c["services"]["postgres"]["volumes"] if x["target"]=="/var/lib/postgresql/data"]; assert len(v)==1 and v[0]["source"]=="pgdata_hardened", "Unexpected PostgreSQL volume"'
-          trap '"${compose[@]}" down -v --remove-orphans' EXIT
+          trap '"${compose[@]}" down --remove-orphans; docker volume rm "$HARDENED_DB_VOLUME"' EXIT
           "${compose[@]}" up -d --no-build --wait postgres
           "${compose[@]}" run --rm flyway migrate
           "${compose[@]}" run --rm flyway validate
@@ -70,6 +52,37 @@ jobs:
             -c "SELECT current_setting('server_version'), extversion FROM pg_extension WHERE extname='vector';" \
             -c "SELECT count(*) FROM public.flyway_schema_history WHERE success;" \
             -c "SELECT '[1,2,3]'::vector <-> '[1,2,4]'::vector;"
+      - name: Verify real legacy-to-hardened logical restore (disposable CI only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test ! -e .env
+          export DB_NAME=tecnico_restore DB_OWNER_USER=restore_owner DB_APP_USER=restore_app DB_PORT=15431
+          export DB_OWNER_PASSWORD="$(openssl rand -hex 24)"
+          export DB_APP_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$DB_OWNER_PASSWORD"
+          echo "::add-mask::$DB_APP_PASSWORD"
+          touch .env
+          old=(docker compose -p tecnico-experto -f docker-compose.legacy.yml)
+          cleanup() {
+            "${old[@]}" down -v --remove-orphans
+            DB_PORT=15432 docker compose -p tecnico-experto-restore -f docker-compose.yml down --remove-orphans
+            docker volume rm tecnico-experto_pgdata_hardened 2>/dev/null || true
+            rm -rf .env data/db-backups
+          }
+          trap cleanup EXIT
+          "${old[@]}" up -d --wait postgres
+          "${old[@]}" run --rm flyway migrate
+          "${old[@]}" exec -T postgres sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+          CREATE TABLE public.restore_probe(id integer PRIMARY KEY, payload text, embedding vector(3));
+          INSERT INTO public.restore_probe VALUES(1, 'restore-check', '[1,2,3]');
+          SQL
+          bash scripts/migrate-hardened-db.sh --writers-stopped
+          DB_PORT=15432 docker compose -p tecnico-experto-restore -f docker-compose.yml up -d --wait postgres
+          DB_PORT=15432 docker compose -p tecnico-experto-restore -f docker-compose.yml exec -T postgres sh -ec 'psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL' | grep -Fx 'restore-check|[1,2,3]'
+          SELECT payload, embedding FROM public.restore_probe WHERE id=1;
+          SQL
       - name: Scan built images, including all unfixed high and critical findings
         if: always() && steps.build_images.outcome == 'success'
         shell: bash

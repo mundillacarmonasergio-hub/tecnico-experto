@@ -73,3 +73,7 @@ Workflow `.github/workflows/security-deep.yml`:
 - Estado: configuración subida, ejecución y revisión de hallazgos pendientes. Las herramientas no certifican seguridad absoluta.
 
 Referencias: https://github.com/gitleaks/gitleaks ; https://semgrep.dev/products/community-edition ; https://trivy.dev/docs/v0.72/ ; https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/configure-code-scanning/configuring-advanced-setup-for-code-scanning
+
+### Integración de imágenes reforzadas
+- Gitleaks y Semgrep superados en la ejecución 45901338863; se documentaron cuatro coincidencias históricas exactas de fixtures de pruebas.
+- Imágenes reforzadas verificadas en AMD64 y ARM64: [45902964638](https://github.com/mundillacarmonasergio-hub/tecnico-experto/actions/runs/45902964638), 0 hallazgos HIGH/CRITICAL. El Compose principal pasa a usar esos Dockerfiles; ver [migración lógica](HARDENED-DATABASE.md). Nueva validación de integración y migración local pendientes. No se ha auditado todavía el warehouse del compose adicional.

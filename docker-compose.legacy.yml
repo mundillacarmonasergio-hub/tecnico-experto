@@ -1,0 +1,51 @@
+name: tecnico-experto
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16@sha256:0dd3149a06e4579a0d70d8fef9945636cd514005e7237deb27f9b67886f8dc4f
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?falta DB_NAME en .env}
+      POSTGRES_USER: ${DB_OWNER_USER:?falta DB_OWNER_USER en .env}
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?falta DB_OWNER_PASSWORD en .env}
+      APP_DB_USER: ${DB_APP_USER:?falta DB_APP_USER en .env}
+      APP_DB_PASSWORD: ${DB_APP_PASSWORD:?falta DB_APP_PASSWORD en .env}
+    ports:
+      # solo localhost, que no se vea desde la red
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # con -h 127.0.0.1 no da OK mientras sigue en la init temporal
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    security_opt:
+      - no-new-privileges:true
+    networks: [internal]
+
+  flyway:
+    image: flyway/flyway:13.12.1@sha256:3b4fae57858ee25735230e42f426fd200144fedbe692ea7789aa3e50a7c11657
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/${DB_NAME}
+      FLYWAY_USER: ${DB_OWNER_USER}
+      FLYWAY_PASSWORD: ${DB_OWNER_PASSWORD}
+      # el seed de dev va aparte, en prod se quita la segunda ruta
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql,filesystem:/flyway/dev
+    command: migrate
+    volumes:
+      - ./backend/src/main/resources/db/migration:/flyway/sql:ro
+      - ./db/dev-seed:/flyway/dev:ro
+    networks: [internal]
+
+networks:
+  internal:
+
+volumes:
+  pgdata:

@@ -70,32 +70,7 @@ jobs:
           PY
           exit "$status"
   trivy:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [linux/amd64, linux/arm64]
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - name: Scan images from Compose, including vulnerabilities without fixes
-        env:
-          PLATFORM: ${{ matrix.platform }}
-        run: |
-          mapfile -t images < <(awk '$1 == "image:" {print $2}' docker-compose.yml | sort -u)
-          if [ "${#images[@]}" -lt 2 ]; then
-            echo "::error::Image inventory incomplete"
-            exit 1
-          fi
-          status=0
-          for img in "${images[@]}"; do
-            docker run --rm ghcr.io/aquasecurity/trivy:0.72.0 image \
-              --image-src remote --platform "$PLATFORM" --scanners vuln \
-              --severity HIGH,CRITICAL --exit-code 1 "$img" || status=1
-          done
-          exit "$status"
+    uses: ./.github/workflows/container-candidates.yml
   codeql:
     # Private repo: owner must confirm GitHub Code Security eligibility before enabling.
     if: vars.ENABLE_CODEQL == 'true'
