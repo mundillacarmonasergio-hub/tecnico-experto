@@ -20,6 +20,7 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
   const [historyError, setHistoryError] = useState('')
   const invalidDates = Boolean(fromDate && toDate && fromDate > toDate)
   const [open, setOpen] = useState<Incident[]>([])
+  const [openTotal, setOpenTotal] = useState<number | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [symptom, setSymptom] = useState('')
   const [askIncident, setAskIncident] = useState<string | null>(null)
@@ -47,7 +48,8 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
           setPrivileged(profile.role === 'ADMIN' || profile.role === 'TECNICO')
           setHistory(past.content)
           setOpen(current?.content ?? [])
-          setMore(past.totalPages > 1 || (current?.totalPages ?? 0) > 1)
+          setOpenTotal(current?.totalElements ?? 0)
+          setMore(active ? (current?.totalPages ?? 0) > 1 : past.totalPages > 1)
         }
       } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : 'Error de conexión') }
     })()
@@ -92,6 +94,7 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
       const item = await request<Incident>(base, 'POST', { symptomText: symptom.trim() })
       setHistory(previous => [item, ...previous.filter(i => i.id !== item.id)])
       setOpen(previous => [item, ...previous.filter(i => i.id !== item.id)])
+      setOpenTotal(n => n === null ? null : n + 1)
       setSymptom(''); setSelected(item.id); setAskIncident(item.id); setRevision(v => v + 1)
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo crear la incidencia') }
     finally { creating.current = false; setBusy(false) }
@@ -127,7 +130,7 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
   const visibleHistory = invalidDates ? [] : closedHistory?.content ?? []
   function renderIncident(i: Incident, canRead: boolean, historical = false) {
     const expanded = selected === i.id
-    return <div className={"incident-entry" + (historical ? " incident-history-entry" : "")} key={i.id}>
+    return <div className={"incident-entry" + (historical ? " incident-history-entry" : " incident-active-entry")} key={i.id}>
       <button className="incident-toggle" type="button" aria-expanded={expanded}
         disabled={busy} onClick={() => { setSelected(expanded ? null : i.id); setError('') }}>
         {historical ? <>
@@ -141,8 +144,15 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
           <span className="incident-history-meta">Apertura: {new Date(i.openedAt).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })}</span>
           {i.closedAt && <span className="incident-history-meta">Cierre: {new Date(i.closedAt).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })}</span>}
         </> : <>
-          <strong>{i.status.replace('_', ' ')} · {new Date(i.openedAt).toLocaleString('es-ES')}</strong>
-          <span>{i.symptomText}</span>
+          <div className="incident-active-item-top">
+            <span className={'incident-active-status ' + (i.status === 'EN_CURSO' ? 'incident-active-status--working' : 'incident-active-status--open')}>
+              {i.status === 'EN_CURSO' ? 'En curso' : i.status.replace('_', ' ')}
+            </span>
+            {canRead && <span className="incident-access-label">Chat disponible</span>}
+          </div>
+          <strong className="incident-active-symptom">{i.symptomText}</strong>
+          <time className="incident-active-date" dateTime={i.openedAt}>Apertura · {new Date(i.openedAt).toLocaleString('es-ES')}</time>
+          <span className="incident-active-hint">{expanded ? 'Ocultar detalles' : canRead ? 'Ver conversación y detalles' : 'Ver detalles e incorporarme'}</span>
         </>}
         <span className="incident-chevron" aria-hidden="true">{expanded ? '▴' : '▾'}</span>
       </button>
@@ -178,16 +188,28 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
           </button>
         </form>
       </section>
-      <h3>Incidencias activas de la máquina</h3>
-      <p className="incident-list-intro">Si la avería ya está registrada, incorpórate en lugar de crear otra.</p>
-      {open.length === 0 && <p>No hay incidencias activas en el listado.</p>}
-      <div className="incident-list">{open.map(i => renderIncident(i, history.some(h => h.id === i.id)))}</div>
+      <section className="incident-active-card" aria-labelledby="incident-active-title">
+        <header className="incident-active-header">
+          <div className="incident-create-heading">
+            <div className="incident-create-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></div>
+            <div><h3 id="incident-active-title">Incidencias activas</h3><p>Incorpórate a una avería existente para colaborar.</p></div>
+          </div>
+          <span className="incident-sync-status"><i aria-hidden="true" />Actualización automática</span>
+        </header>
+        <div className="incident-active-summary">{openTotal === null ? 'Consultando incidencias…' : openTotal + (openTotal === 1 ? ' incidencia activa' : ' incidencias activas')}</div>
+        {open.length === 0 && openTotal !== null && <div className="incident-history-empty">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 3 3 5-6"/></svg>
+          <strong>No hay incidencias activas</strong><p>Las nuevas averías aparecerán aquí.</p>
+        </div>}
+        <div className="incident-list">{open.map(i => renderIncident(i, privileged || history.some(h => h.id === i.id)))}</div>
+        {more && <p className="incident-note">Se muestran hasta 50 incidencias activas.</p>}
+      </section>
     </>}
     {!active && history.some(i => i.status !== 'CERRADA') && <>
       <h3>Incidencias pendientes de máquina inactiva</h3>
       <div className="incident-list">{history.filter(i => i.status !== 'CERRADA').map(i => renderIncident(i, true))}</div>
     </>}
-    {more && <p className="incident-note">El listado de incidencias activas muestra hasta 50 registros.</p>}
+    {!active && more && <p className="incident-note">Se muestran hasta 50 registros pendientes.</p>}
     <section className="incident-history-card" aria-labelledby="incident-history-title">
       <div className="incident-create-heading">
         <div className="incident-create-icon" aria-hidden="true">
@@ -359,22 +381,28 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
   }
 
   return <div className="incident-chat">
-    <h3>Conversación compartida</h3>
-    <p className="incident-description">{incident.symptomText}</p>
-    <p className="incident-current-status">ESTADO: <strong>{status.replace('_', ' ')}</strong></p>
+    <div className="incident-detail-heading">
+      <div><h3>Detalles de la incidencia</h3><p className="incident-description">{incident.symptomText}</p></div>
+      <span className={'incident-active-status ' + (status === 'CERRADA' ? 'incident-detail-status--closed' : status === 'EN_CURSO' ? 'incident-active-status--working' : 'incident-active-status--open')}>{status.replace('_', ' ')}</span>
+    </div>
     {!production && status === 'CERRADA' && (closureReason === 'INACTIVIDAD' || closureReason === 'SIN_PARTICIPANTES') && <p className="incident-note">Cerrada sin resolución confirmada. No se ha confirmado la vuelta a producción.</p>}
     {error && <p role="alert" className="incident-error">{error}</p>}
-    {!ready && <p role="status">Información pendiente de actualización.</p>}
-    <h4 className="incident-people-title">Participantes activos ({participants.length})</h4>
-    <ul className="incident-people">{participants.map(p => <li key={p.id}>
-      <strong>{p.displayName ?? 'Usuario'}</strong>{p.own ? ' (tú)' : ''}
-      <span> Desde {new Date(p.joinedAt).toLocaleString('es-ES')}</span>
-    </li>)}</ul>
-    {canAct && <div className="incident-actions">
-      {!own ? <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={() => void action('/participants/join')}>Incorporarme</button> : <>
-        <button className="incident-btn incident-btn--leave" type="button" disabled={busy} onClick={() => void action('/participants/' + own.id + '/leave')}>Finalizar mi participación</button>
-      </>}
-    </div>}
+    {!ready && <p role="status" className="incident-loading-label">Actualizando información…</p>}
+    <section className="incident-team-card" aria-label="Participantes activos">
+      <header className="incident-team-header">
+        <div className="incident-create-heading"><div className="incident-create-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 5a3 3 0 0 1 0 6M21 20v-2a6 6 0 0 0-4-5"/></svg></div><div><h4>Equipo de intervención</h4><p>{participants.length} {participants.length === 1 ? 'participante activo' : 'participantes activos'}</p></div></div>
+      </header>
+      <ul className="incident-people">{participants.map(p => <li key={p.id}>
+        <div className="incident-person-avatar" aria-hidden="true">{(p.displayName ?? 'Usuario').trim().split(/\s+/).slice(0, 2).map(n => n.charAt(0)).join('').toUpperCase() || 'U'}</div>
+        <div className="incident-person-info"><strong>{p.displayName ?? 'Usuario'}{p.own ? ' (tú)' : ''}</strong>
+          <span>Desde {new Date(p.joinedAt).toLocaleString('es-ES')}</span></div>
+      </li>)}</ul>
+      {ready && participants.length === 0 && <p className="incident-team-empty">No hay participantes activos.</p>}
+      {canAct && <div className="incident-actions">
+        {!own ? <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={() => void action('/participants/join')}>Incorporarme</button> :
+          <button className="incident-btn incident-btn--leave" type="button" disabled={busy} onClick={() => void action('/participants/' + own.id + '/leave')}>Finalizar mi participación</button>}
+      </div>}
+    </section>
     <section className="incident-messenger" aria-labelledby="incident-messenger-title">
       <header className="incident-messenger-header">
         <div className="incident-messenger-avatar" aria-hidden="true">
