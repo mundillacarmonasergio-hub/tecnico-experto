@@ -180,3 +180,37 @@
   .incident-create-card { padding: .9rem; }
   .incident-panel .incident-create-submit { width: 100%; }
 }
+
+/* Historial: consulta independiente con filtros y estado de cierre. */
+.incident-history-card { margin-top: 2rem; padding: 1.15rem; border: 1px solid #5b7499; border-radius: .85rem; background: #182233; }
+.incident-history-card .incident-create-heading h3 { margin: 0; font-size: 1.15rem; line-height: 1.4; }
+.incident-history-filters { margin-top: 1.2rem; padding: .9rem; border: 1px solid #475569; border-radius: .65rem; background: #111827; }
+.incident-history-filters .incident-history-filter-title { margin: 0 0 .75rem; color: #e2e8f0; font-size: .9rem; font-weight: 600; }
+.incident-history-filter-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .75rem; align-items: end; }
+.incident-history-filter-grid label { display: grid; gap: .35rem; min-width: 0; color: #b6c5d7; font-size: .82rem; }
+.incident-history-filter-grid input { width: 100%; min-width: 0; box-sizing: border-box; background: #202c3d; color: #f8fafc; border: 1px solid #64748b; border-radius: .5rem; padding: .6rem; min-height: 44px; color-scheme: dark; font: inherit; }
+.incident-history-filter-grid input:focus { outline: 2px solid #7895ba; outline-offset: 1px; }
+.incident-panel button.incident-history-clear { background: transparent; border-color: #64748b; color: #dbe4f1; }
+.incident-panel button.incident-history-clear:hover:not(:disabled) { background: #28364e; }
+.incident-history-card .incident-history-summary { margin: 1rem 0 .75rem; font-size: .82rem; color: #aebed2; }
+.incident-history-card .incident-list { gap: .65rem; }
+.incident-history-card .incident-history-entry { padding: .15rem; background: #111827; border-color: #475569; }
+.incident-history-entry .incident-toggle { padding: .85rem 2.3rem .85rem .85rem; }
+.incident-history-item-top { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .7rem; margin-bottom: .65rem; }
+.incident-history-entry .incident-history-item-top .incident-history-status { display: inline-flex; width: fit-content; margin: 0; padding: .25rem .5rem; border-radius: .35rem; font-size: .72rem; font-weight: 650; line-height: 1.35; }
+.incident-history-status--resolved { color: #bbf7d0; background: #174235; border: 1px solid #3b7563; }
+.incident-history-status--unconfirmed { color: #fcdca1; background: #473720; border: 1px solid #826137; }
+.incident-history-item-top time { color: #b6c5d7; font-size: .75rem; }
+.incident-history-symptom { display: block; margin-bottom: .45rem; font-size: .95rem; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+.incident-history-entry .incident-toggle .incident-history-meta { color: #aebed2; font-size: .75rem; margin-top: .15rem; }
+.incident-history-empty { display: grid; justify-items: center; text-align: center; padding: 1.8rem .75rem; gap: .55rem; color: #aebed2; }
+.incident-history-empty svg { width: 34px; height: 34px; color: #7895ba; }
+.incident-history-empty strong { color: #dbe4f1; font-size: .95rem; }
+.incident-history-empty p { font-size: .85rem; margin: 0; }
+.incident-history-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.incident-history-pagination span { color: #b6c5d7; font-size: .8rem; }
+@media (max-width: 600px) {
+  .incident-history-card { padding: .9rem; }
+  .incident-history-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .incident-history-filter-grid button { grid-column: 1 / -1; }
+}
