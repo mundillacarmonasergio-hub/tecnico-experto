@@ -1,53 +1,50 @@
 import { useEffect, useRef } from 'react'
 import './SplashScreen.css'
 
-const DURATION = 4600
+const DURATION = 7600
 const TAU = Math.PI * 2
-type Particle = { x: number; y: number; z: number; light: number; phase: number; size: number }
+const GLYPHS = '.:-=+*#%@'
+const COLORS = ['#35506c', '#4a6584', '#607e9e', '#7897b9', '#94b1d0', '#aec7e0', '#c8dcf0', '#e1edfa', '#f5faff']
+const clamp = (n: number) => Math.min(1, Math.max(0, n))
+const ease = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t) }
 
-function bloom(): Particle[] {
-  let seed = 713
-  const random = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-  const points: Particle[] = []
-  for (let layer = 0; layer < 3; layer++) {
-    const count = [5, 7, 9][layer]
-    const radius = [0.39, 0.66, 0.94][layer]
-    for (let petal = 0; petal < count; petal++) {
-      const angle = petal * TAU / count + layer * 0.48
-      for (let i = 0; i < 125; i++) {
-        const u = Math.sqrt(random())
-        const v = 2 * random() - 1
-        const width = Math.sin(Math.PI * u) ** 0.65 * radius * 0.43
-        const radial = radius * (0.14 + 0.86 * u)
-        const lateral = v * width
-        const z = (1 - layer * 0.22) * (0.45 * Math.sin(Math.PI * u) + 0.30 * u * u)
-          + 0.20 * v * v * u
-        points.push({
-          x: radial * Math.cos(angle) - lateral * Math.sin(angle),
-          y: radial * Math.sin(angle) + lateral * Math.cos(angle),
-          z,
-          light: 0.35 + 0.65 * random(),
-          phase: random() * TAU,
-          size: 0.65 + random() * 0.85,
-        })
+type Sample = { x: number; y: number; z: number; light: number; u: number; angle: number }
+
+// Superficies de pétalos densamente muestreadas; el resultado visible son
+// caracteres ASCII en una cuadrícula monoespaciada, con profundidad por celda.
+function rose(): Sample[] {
+  const points: Sample[] = []
+  const rings = [
+    { petals: 5, radius: 0.96, height: 0.02, offset: 0.1, width: 0.52 },
+    { petals: 5, radius: 0.73, height: 0.17, offset: 0.73, width: 0.45 },
+    { petals: 5, radius: 0.49, height: 0.31, offset: 1.15, width: 0.36 },
+    { petals: 3, radius: 0.26, height: 0.43, offset: 1.65, width: 0.29 },
+  ]
+  for (const ring of rings) {
+    for (let petal = 0; petal < ring.petals; petal++) {
+      const base = petal * TAU / ring.petals + ring.offset
+      for (let a = 0; a <= 60; a++) {
+        const u = a / 60
+        for (let b = 0; b <= 32; b++) {
+          const v = b / 16 - 1
+          const angle = base + 0.32 * u
+          const radial = ring.radius * (0.12 + 0.88 * u - 0.10 * v * v * u)
+          const lateral = v * ring.width * Math.sin(Math.PI * u / 1.4) ** 0.8 * ring.radius
+          const z = ring.height + 0.25 * Math.sin(Math.PI * u) + 0.16 * u * u + 0.24 * v * v * u
+          const light = clamp(0.18 + 0.47 * u + 0.22 * v + 0.23 * Math.cos(base - 0.7) + 0.16 * v * v)
+          points.push({
+            x: radial * Math.cos(angle) - lateral * Math.sin(angle),
+            y: radial * Math.sin(angle) + lateral * Math.cos(angle),
+            z, light, u, angle,
+          })
+        }
       }
     }
-  }
-  for (let i = 0; i < 240; i++) {
-    const angle = i * 2.399963
-    const r = 0.24 * Math.sqrt(i / 240)
-    points.push({ x: r * Math.cos(angle), y: r * Math.sin(angle), z: 0.48 - r,
-      light: 0.8 + random() * 0.2, phase: random() * TAU, size: 1.1 })
   }
   return points
 }
 
-const particles = bloom()
-const clamp = (n: number) => Math.min(1, Math.max(0, n))
-const ease = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t) }
+const surface = rose()
 
 export function SplashScreen({ onFinish }: { onFinish: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -55,58 +52,84 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
     const element = canvas.current
     const ctx = element?.getContext('2d')
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const timer = window.setTimeout(onFinish, reduced ? 250 : DURATION)
+    const timer = window.setTimeout(onFinish, reduced ? 2600 : DURATION)
     if (!element || !ctx) return () => window.clearTimeout(timer)
     const start = performance.now()
     let frame = 0
-    let width = 0
-    let height = 0
+    let lastFrame = -100
+    let width = 1
+    let height = 1
+    let cellWidth = 7
+    let cellHeight = 11
+    let cols = 1
+    let rows = 1
+    let depths = new Float32Array(1)
+    let shades = new Int8Array(1)
     const resize = () => {
       const bounds = element.getBoundingClientRect()
-      width = bounds.width
-      height = bounds.height
+      width = Math.max(1, bounds.width)
+      height = Math.max(1, bounds.height)
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      element.width = Math.max(1, Math.round(width * dpr))
-      element.height = Math.max(1, Math.round(height * dpr))
+      element.width = Math.round(width * dpr)
+      element.height = Math.round(height * dpr)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      const fontSize = Math.max(8, Math.min(13, width / 67))
+      ctx.font = fontSize + 'px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+      ctx.textBaseline = 'middle'
+      cellWidth = ctx.measureText('M').width
+      cellHeight = fontSize * 1.05
+      cols = Math.max(1, Math.floor(width / cellWidth))
+      rows = Math.max(1, Math.floor(height / cellHeight))
+      depths = new Float32Array(cols * rows)
+      shades = new Int8Array(cols * rows)
+    }
+    const render = (elapsed: number) => {
+      const open = ease((elapsed - 150) / 3300)
+      const size = Math.min(width, height) * (0.075 + 0.355 * open)
+      const rotation = elapsed * 0.00024
+      const c = Math.cos(rotation), s = Math.sin(rotation)
+      const tilt = 0.29 + 0.12 * Math.sin(elapsed * 0.0008)
+      const ct = Math.cos(tilt), st = Math.sin(tilt)
+      depths.fill(-Infinity)
+      shades.fill(-1)
+      for (const p of surface) {
+        const spread = 0.36 + 0.64 * open
+        const x = (p.x * c - p.y * s) * spread
+        const y = (p.x * s + p.y * c) * spread
+        const z = p.z + (1 - open) * p.u * 0.44
+        const depth = y * st + z * ct
+        const perspective = 3.8 / (3.8 - depth)
+        const px = width / 2 + x * size * perspective
+        const py = height / 2 + 0.035 * height + (y * ct - z * st) * size * perspective
+        const col = Math.floor(px / cellWidth)
+        const row = Math.floor(py / cellHeight)
+        if (col < 0 || row < 0 || col >= cols || row >= rows) continue
+        const index = row * cols + col
+        if (depth <= depths[index]) continue
+        depths[index] = depth
+        const light = clamp(p.light + 0.12 * Math.cos(p.angle + rotation - 0.8) + 0.13 * depth)
+        shades[index] = Math.min(GLYPHS.length - 1, Math.round(light * (GLYPHS.length - 1)))
+      }
+      ctx.clearRect(0, 0, width, height)
+      for (let i = 0; i < shades.length; i++) {
+        const shade = shades[i]
+        if (shade < 0) continue
+        ctx.fillStyle = COLORS[shade]
+        ctx.fillText(GLYPHS[shade], (i % cols) * cellWidth, (Math.floor(i / cols) + 0.5) * cellHeight)
+      }
     }
     const draw = (time: number) => {
-      const elapsed = reduced ? 3000 : time - start
-      const open = ease((elapsed - 150) / 2650)
-      const scale = Math.min(width, height) * (0.025 + 0.40 * open)
-      const rotation = elapsed * 0.00020
-      const c = Math.cos(rotation)
-      const s = Math.sin(rotation)
-      const tilt = 0.33
-      ctx.clearRect(0, 0, width, height)
-      const glow = ctx.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, scale * 1.3 + 1)
-      glow.addColorStop(0, 'rgba(105,153,211,0.14)')
-      glow.addColorStop(1, 'rgba(105,153,211,0)')
-      ctx.fillStyle = glow
-      ctx.fillRect(0, 0, width, height)
-      const projected = particles.map(p => {
-        const bud = 0.25 + 0.75 * open
-        const x = (p.x * c - p.y * s) * bud
-        const y = (p.x * s + p.y * c) * bud
-        const z = p.z * (1.25 - 0.25 * open)
-        const py = y * Math.cos(tilt) - z * Math.sin(tilt)
-        const depth = y * Math.sin(tilt) + z * Math.cos(tilt)
-        const perspective = 3.6 / (3.6 - depth)
-        return { p, x: width / 2 + x * scale * perspective, y: height / 2 + py * scale * perspective, depth }
-      }).sort((a, b) => a.depth - b.depth)
-      for (const { p, x, y, depth } of projected) {
-        const shimmer = 0.9 + 0.1 * Math.sin(elapsed * 0.003 + p.phase)
-        const light = clamp(p.light * 0.66 + depth * 0.55)
-        const alpha = (0.25 + 0.75 * open) * (0.42 + 0.58 * light) * shimmer
-        ctx.fillStyle = `rgba(${Math.round(93 + light * 145)},${Math.round(130 + light * 112)},${Math.round(177 + light * 77)},${alpha})`
-        const size = p.size * (0.65 + 0.65 * open) * Math.min(1.3, width / 320)
-        ctx.fillRect(x, y, size, size)
+      const elapsed = time - start
+      if (time - lastFrame >= 1000 / 30) {
+        render(elapsed)
+        lastFrame = time
       }
-      if (!reduced && elapsed < DURATION) frame = window.requestAnimationFrame(draw)
+      if (elapsed < DURATION) frame = window.requestAnimationFrame(draw)
     }
     resize()
-    draw(start)
-    const onResize = () => { resize(); if (reduced) draw(start) }
+    if (reduced) render(4400)
+    else { render(0); frame = window.requestAnimationFrame(draw) }
+    const onResize = () => { resize(); if (reduced) render(4400) }
     window.addEventListener('resize', onResize)
     return () => {
       window.clearTimeout(timer)
