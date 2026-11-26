@@ -19,7 +19,7 @@ public class IncidentController {
     public ResponseEntity<IncidentResponse> create(@PathVariable String uid,
             @Valid @RequestBody CreateIncidentRequest request, @AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.create(uid, request.symptomText(), actor(jwt), privileged(jwt)));
+                service.create(uid, request.symptomText(), actor(jwt), privileged(jwt), Boolean.TRUE.equals(request.productionStopped())));
     }
 
     @GetMapping("/api/machines/{uid}/incidents")
