@@ -45,3 +45,59 @@ models:
     columns:
       - name: cause_id
         data_tests: [not_null, unique]
+  - name: dim_date
+    description: Observed event dates in Europe/Madrid.
+    columns:
+      - name: date_key
+        data_tests: [not_null, unique]
+  - name: fct_machine_downtime
+    description: One row per recorded physical downtime. Open durations are null.
+    columns:
+      - name: downtime_id
+        data_tests: [not_null, unique]
+      - name: machine_id
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_machine')
+              field: machine_id
+      - name: start_date
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_date')
+              field: date_key
+      - name: end_date
+        data_tests:
+          - relationships:
+              to: ref('dim_date')
+              field: date_key
+      - name: is_closed
+        data_tests: [not_null]
+  - name: bridge_downtime_incident
+    columns:
+      - name: downtime_id
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('fct_machine_downtime')
+              field: downtime_id
+      - name: incident_id
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('fct_incident')
+              field: incident_id
+      - name: cause_id
+        data_tests:
+          - relationships:
+              to: ref('dim_cause')
+              field: cause_id
+  - name: mart_machine_downtime_metrics
+    columns:
+      - name: machine_id
+        data_tests: [not_null, unique]
+      - name: total_downtimes
+        data_tests: [not_null]
+      - name: total_closed_seconds
+        data_tests: [not_null]

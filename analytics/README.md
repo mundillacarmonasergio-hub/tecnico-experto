@@ -47,3 +47,14 @@ Para repetir la prueba E2E: desde `analytics/`, activa el entorno virtual, carga
 - `lifecycle_minutes` representa apertura a cierre administrativo, no parada física.
 - La transacción de carga Raw se confirma antes del `dbt build`: si dbt falla, los marts podrían quedar desactualizados. Se debe monitorizar el código de salida y no consumir la ejecución fallida como actualizada.
 - No incluye dashboard ni conexión a herramientas BI.
+
+## Paso 12.7 — Paradas físicas (implementación pendiente de validación CI)
+Aplicar nuevamente `bash scripts/configure-db-roles.sh` tras migrar el origen y antes de ejecutar el pipeline. Nuevas fuentes proyectadas: machine_downtimes y downtime_incidents. No se extraen actores, notas ni texto libre.
+
+- fct_machine_downtime: una fila por parada, segundos exactos de intervalo cerrado (incluido cero), null en paradas activas. Fechas locales Europe/Madrid, duración calculada con instantes timestamptz.
+- bridge_downtime_incident: una fila por relación parada/incidencia, causa confirmada de incidencia si existe. Sin medidas de duración; no sumar el hecho al unir con el puente sin deduplicar.
+- dim_date: fechas observadas de inicio y fin (no calendario denso).
+- mart_machine_downtime_metrics: recuentos totales, cerradas, activas y sin incidencia; suma de duración cerrada y media. Incluye máquinas sin paradas. No se deduce OEE, disponibilidad, MTBF o MTTR sin datos de producción y definición acordada.
+- dbt comprueba grano, relaciones, integridad del puente, coherencia de métricas y solapamientos. Si detecta intervalos solapados, falla: revisar el origen, no sumar como tiempo físico válido.
+- E2E temporal verifica una parada de 60 minutos asociada a dos incidencias, otra abierta, cierre posterior de 20 minutos, idempotencia y rollback. El nuevo CI ejecutará estas pruebas además de la integración restringida.
+La dimensión de fechas permite agrupar por fecha de inicio o fin, pero no asigna minutos de paradas que cruzan medianoche a cada día. El snapshot completo sigue vigente, sin CDC ni dashboard. La política de roles del DW y auditoría de su imagen quedan pendientes.

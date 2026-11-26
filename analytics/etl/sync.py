@@ -21,7 +21,8 @@ class TableSpec:
 
     @property
     def select_sql(self) -> str:
-        return f"SELECT {', '.join(self.columns)} FROM public.{self.name} ORDER BY {self.columns[0]}"
+        order = ", ".join(self.columns[:2]) if self.name == "downtime_incidents" else self.columns[0]
+        return f"SELECT {', '.join(self.columns)} FROM public.{self.name} ORDER BY {order}"
 
     @property
     def insert_sql(self) -> str:
@@ -35,6 +36,8 @@ TABLES = (
     TableSpec("causes", ("id", "name", "category")),
     TableSpec("incidents", ("id", "machine_id", "status", "opened_at", "closed_at")),
     TableSpec("incident_resolutions", ("incident_id", "cause_id", "repair_minutes", "confirmed_at")),
+    TableSpec("machine_downtimes", ("id", "machine_id", "started_at", "ended_at")),
+    TableSpec("downtime_incidents", ("downtime_id", "incident_id", "machine_id")),
 )
 BOOTSTRAP = Path(__file__).resolve().parents[1] / "sql" / "bootstrap.sql"
 
@@ -50,7 +53,7 @@ def run_sync() -> dict[str, int]:
     # CREATE/TRUNCATE/INSERT en una sola transacción, con rollback ante fallos.
     with psycopg.connect(**dw_cfg.connection()) as dw:
         dw.execute(BOOTSTRAP.read_text(encoding="utf-8"))
-        dw.execute("TRUNCATE raw.incident_resolutions, raw.incidents, raw.causes, raw.machines")
+        dw.execute("TRUNCATE " + ", ".join(f"raw.{spec.name}" for spec in TABLES))
         for spec in TABLES:
             if snapshots[spec.name]:
                 with dw.cursor() as cursor:

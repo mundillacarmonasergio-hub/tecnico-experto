@@ -14,6 +14,12 @@ def test_models_exist():
         "marts/fct_incident.sql",
         "marts/mart_machine_metrics.sql",
         "marts/mart_cause_metrics.sql",
+        "staging/stg_machine_downtimes.sql",
+        "staging/stg_downtime_incidents.sql",
+        "marts/dim_date.sql",
+        "marts/fct_machine_downtime.sql",
+        "marts/bridge_downtime_incident.sql",
+        "marts/mart_machine_downtime_metrics.sql",
     )
     for name in expected:
         assert (ROOT / "models" / name).is_file(), name

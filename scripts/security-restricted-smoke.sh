@@ -104,7 +104,10 @@ with psycopg.connect(**src.connection()) as conn:
 with psycopg.connect(**dw.connection()) as conn:
     assert conn.execute("SELECT count(*) FROM raw.incidents").fetchone()[0] == 1
     assert conn.execute("SELECT count(*) FROM marts.fct_incident").fetchone()[0] == 1
+    assert conn.execute("SELECT count(*) FROM marts.fct_machine_downtime WHERE is_closed").fetchone()[0] == 1
+    assert conn.execute("SELECT count(*) FROM marts.bridge_downtime_incident").fetchone()[0] == 1
 print("Real restricted ETL and dbt pipeline verified.")
 PY
+    python scripts/verify_pipeline_e2e.py
 )
 echo "SECURITY RESTRICTED INTEGRATION VERIFIED"

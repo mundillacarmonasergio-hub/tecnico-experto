@@ -22,3 +22,13 @@ CREATE TABLE IF NOT EXISTS raw.pipeline_runs (
     loaded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     row_counts JSONB NOT NULL
 );
+
+-- Physical downtime: no operator identifiers, notes or free text.
+CREATE TABLE IF NOT EXISTS raw.machine_downtimes (
+    id UUID PRIMARY KEY, machine_id UUID NOT NULL, started_at TIMESTAMPTZ NOT NULL,
+    ended_at TIMESTAMPTZ, CHECK (ended_at IS NULL OR ended_at >= started_at)
+);
+CREATE TABLE IF NOT EXISTS raw.downtime_incidents (
+    downtime_id UUID NOT NULL, incident_id UUID NOT NULL, machine_id UUID NOT NULL,
+    PRIMARY KEY (downtime_id, incident_id)
+);

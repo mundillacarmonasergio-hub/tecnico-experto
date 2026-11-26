@@ -57,4 +57,7 @@ GRANT SELECT (incident_id, cause_id, repair_minutes, confirmed_at) ON incident_r
 -- The backend can append audit events, never read or change them.
 GRANT INSERT ON security_audit_events TO :"app_user";
 GRANT SELECT (user_id, version, encrypted_secret, last_used_step), UPDATE (last_used_step) ON admin_mfa TO :"app_user";
+-- DW step 12.7: projection only, without actors or free text.
+GRANT SELECT (id, machine_id, started_at, ended_at) ON machine_downtimes TO tecnico_etl;
+GRANT SELECT (downtime_id, incident_id, machine_id) ON downtime_incidents TO tecnico_etl;
 COMMIT;

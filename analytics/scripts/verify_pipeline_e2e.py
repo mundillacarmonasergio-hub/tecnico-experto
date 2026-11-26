@@ -66,7 +66,7 @@ def dbt_build() -> None:
     print("  dbt:", lines[-1].strip())
 
 
-def create_fixture(db, machines, causes, incidents, moment):
+def create_fixture(db, machines, causes, incidents, downtimes, moment):
     for ddl in (
         """CREATE TABLE public.machines (
             id UUID PRIMARY KEY, uid TEXT, name TEXT, model TEXT,
@@ -80,6 +80,12 @@ def create_fixture(db, machines, causes, incidents, moment):
             incident_id UUID PRIMARY KEY REFERENCES public.incidents(id),
             cause_id UUID REFERENCES public.causes(id),
             repair_minutes INTEGER, confirmed_at TIMESTAMPTZ)""",
+        """CREATE TABLE public.machine_downtimes (
+            id UUID PRIMARY KEY, machine_id UUID NOT NULL, started_at TIMESTAMPTZ NOT NULL,
+            ended_at TIMESTAMPTZ)""",
+        """CREATE TABLE public.downtime_incidents (
+            downtime_id UUID NOT NULL, incident_id UUID NOT NULL, machine_id UUID NOT NULL,
+            PRIMARY KEY (downtime_id,incident_id))""",
     ):
         db.execute(ddl)
 
@@ -121,6 +127,13 @@ def create_fixture(db, machines, causes, incidents, moment):
         (incidents[0], causes[0], 25, moment - timedelta(hours=3)),
     )
 
+    # One 60-minute downtime shared by two incidents, and one active unlinked stop.
+    db.execute("INSERT INTO public.machine_downtimes VALUES (%s,%s,%s,%s),(%s,%s,%s,NULL)",
+               (downtimes[0],machines[0],moment-timedelta(hours=4),moment-timedelta(hours=3),
+                downtimes[1],machines[1],moment-timedelta(minutes=20)))
+    db.execute("INSERT INTO public.downtime_incidents VALUES (%s,%s,%s),(%s,%s,%s)",
+               (downtimes[0],incidents[0],machines[0],downtimes[0],incidents[1],machines[0]))
+
 
 def raw_counts(db):
     return (
@@ -129,6 +142,8 @@ def raw_counts(db):
         db.execute("SELECT count(*) FROM raw.incidents").fetchone()[0],
         db.execute("SELECT count(*) FROM raw.incident_resolutions").fetchone()[0],
         db.execute("SELECT count(*) FROM raw.pipeline_runs").fetchone()[0],
+        db.execute("SELECT count(*) FROM raw.machine_downtimes").fetchone()[0],
+        db.execute("SELECT count(*) FROM raw.downtime_incidents").fetchone()[0],
     )
 
 
@@ -158,19 +173,20 @@ def verify():
             machines, causes, incidents = (
                 [uuid4() for _ in range(n)] for n in (2, 2, 3)
             )
+            downtimes = [uuid4(), uuid4()]
             now = datetime.now(timezone.utc)
             with psycopg.connect(dbname=src_name, **admin_settings) as source:
-                create_fixture(source, machines, causes, incidents, now)
+                create_fixture(source, machines, causes, incidents, downtimes, now)
 
             with use_disposable_databases(src_name, dst_name):
                 first = sync.run_sync()
                 require(first == {
                     "machines": 2, "causes": 2, "incidents": 3,
-                    "incident_resolutions": 1,
+                    "incident_resolutions": 1, "machine_downtimes": 2, "downtime_incidents": 2,
                 }, f"Carga inicial incorrecta: {first}")
                 dbt_build()
                 with psycopg.connect(dbname=dst_name, **admin_settings) as dw:
-                    require(raw_counts(dw) == (2, 2, 3, 1, 1),
+                    require(raw_counts(dw) == (2, 2, 3, 1, 1, 2, 2),
                             "Recuentos Raw iniciales incorrectos")
                     metrics = dw.execute(
                         """SELECT total_incidents,closed_incidents,open_incidents
@@ -179,12 +195,18 @@ def verify():
                     ).fetchone()
                     require(metrics == (2, 1, 1),
                             f"Métricas iniciales incorrectas: {metrics}")
+                    require(dw.execute("SELECT total_downtimes,closed_downtimes,total_closed_seconds FROM marts.mart_machine_downtime_metrics WHERE machine_uid='E2E-001'").fetchone() == (1,1,3600),
+                            "La parada con dos incidencias debe contabilizar 3600 segundos una sola vez")
+                    require(dw.execute("SELECT active_downtimes,total_closed_seconds FROM marts.mart_machine_downtime_metrics WHERE machine_uid='E2E-002'").fetchone() == (1,0),
+                            "Una parada abierta no debe sumar duración definitiva")
+                    require(dw.execute("SELECT count(*) FROM marts.bridge_downtime_incident").fetchone()[0] == 2,
+                            "Se perdieron vínculos de incidencias")
                 print("OK: extracción, Raw, Staging y Marts iniciales")
 
                 second = sync.run_sync()
                 require(second == first, "La repetición cambió los recuentos")
                 with psycopg.connect(dbname=dst_name, **admin_settings) as dw:
-                    require(raw_counts(dw) == (2, 2, 3, 1, 2),
+                    require(raw_counts(dw) == (2, 2, 3, 1, 2, 2, 2),
                             "La segunda carga ha generado duplicados")
                 print("OK: carga idempotente")
 
@@ -194,6 +216,7 @@ def verify():
                            SET status='CERRADA', closed_at=%s WHERE id=%s""",
                         (now, incidents[1]),
                     )
+                    source.execute("UPDATE public.machine_downtimes SET ended_at=%s WHERE id=%s", (now,downtimes[1]))
                     source.execute("DELETE FROM public.incidents WHERE id=%s",
                                    (incidents[2],))
                     source.execute("DELETE FROM public.causes WHERE id=%s",
@@ -203,11 +226,11 @@ def verify():
                 third = sync.run_sync()
                 require(third == {
                     "machines": 2, "causes": 1, "incidents": 2,
-                    "incident_resolutions": 1,
+                    "incident_resolutions": 1, "machine_downtimes": 2, "downtime_incidents": 2,
                 }, f"Cambios o borrados no propagados: {third}")
                 dbt_build()
                 with psycopg.connect(dbname=dst_name, **admin_settings) as dw:
-                    require(raw_counts(dw) == (2, 1, 2, 1, 3),
+                    require(raw_counts(dw) == (2, 1, 2, 1, 3, 2, 2),
                             "La tercera carga no refleja los cambios")
                     metrics = dw.execute(
                         """SELECT total_incidents,closed_incidents,open_incidents
@@ -223,6 +246,8 @@ def verify():
                     ).fetchone()
                     require(second_machine == (0, False),
                             f"Borrado no reflejado: {second_machine}")
+                    require(dw.execute("SELECT active_downtimes,total_closed_seconds FROM marts.mart_machine_downtime_metrics WHERE machine_uid='E2E-002'").fetchone() == (0,1200),
+                            "El cierre de la parada no se propagó al DW")
                 print("OK: actualización, eliminación y recalculo de Marts")
 
                 class BrokenResolutionSpec(sync.TableSpec):
@@ -235,9 +260,8 @@ def verify():
                         )
 
                 previous = sync.TABLES
-                sync.TABLES = previous[:-1] + (
-                    BrokenResolutionSpec(previous[-1].name, previous[-1].columns),
-                )
+                sync.TABLES = tuple(BrokenResolutionSpec(spec.name,spec.columns)
+                    if spec.name == "incident_resolutions" else spec for spec in previous)
                 try:
                     try:
                         sync.run_sync()
@@ -248,7 +272,7 @@ def verify():
                 finally:
                     sync.TABLES = previous
                 with psycopg.connect(dbname=dst_name, **admin_settings) as dw:
-                    require(raw_counts(dw) == (2, 1, 2, 1, 3),
+                    require(raw_counts(dw) == (2, 1, 2, 1, 3, 2, 2),
                             "Fallo crítico: una carga parcial no se ha revertido")
                 print("OK: ROLLBACK ante error a mitad de carga")
         finally:

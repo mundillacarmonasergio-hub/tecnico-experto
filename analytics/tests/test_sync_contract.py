@@ -4,6 +4,7 @@ from etl.sync import TABLES, BOOTSTRAP
 def test_whitelisted_source_tables():
     assert {spec.name for spec in TABLES} == {
         "machines", "causes", "incidents", "incident_resolutions",
+        "machine_downtimes", "downtime_incidents",
     }
 
 
@@ -11,6 +12,7 @@ def test_no_personal_or_free_text_columns():
     forbidden = {
         "reported_by", "confirmed_by", "symptom_text", "solution",
         "parts_changed", "password_hash", "content", "sources",
+        "started_by", "ended_by", "linked_by", "start_note", "end_note",
     }
     for spec in TABLES:
         assert forbidden.isdisjoint(spec.columns)

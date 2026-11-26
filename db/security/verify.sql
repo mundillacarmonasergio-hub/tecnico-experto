@@ -40,6 +40,13 @@ BEGIN
         OR has_column_privilege(a,'public.admin_mfa','encrypted_secret','UPDATE')
         OR has_table_privilege(a,'public.admin_mfa','INSERT,DELETE,TRUNCATE')
         OR NOT has_column_privilege(a,'public.admin_mfa','last_used_step','UPDATE')
+        OR NOT has_column_privilege('tecnico_etl','public.machine_downtimes','started_at','SELECT')
+        OR NOT has_column_privilege('tecnico_etl','public.downtime_incidents','incident_id','SELECT')
+        OR has_column_privilege('tecnico_etl','public.machine_downtimes','started_by','SELECT')
+        OR has_column_privilege('tecnico_etl','public.machine_downtimes','end_note','SELECT')
+        OR has_column_privilege('tecnico_etl','public.downtime_incidents','linked_by','SELECT')
+        OR has_any_column_privilege('tecnico_etl','public.machine_downtimes','UPDATE')
+        OR has_table_privilege('tecnico_etl','public.machine_downtimes','INSERT,DELETE,TRUNCATE')
     THEN RAISE EXCEPTION 'Service privilege check failed'; END IF;
 END $$;
 SET ROLE tecnico_ai;
@@ -52,4 +59,6 @@ SELECT id, uid, name, model, manufacturer, location, install_date, last_maintena
 SELECT id, name, category FROM public.causes LIMIT 0;
 SELECT id,machine_id,status,opened_at,closed_at FROM public.incidents LIMIT 0;
 SELECT incident_id,cause_id,repair_minutes,confirmed_at FROM public.incident_resolutions LIMIT 0;
+SELECT id,machine_id,started_at,ended_at FROM public.machine_downtimes LIMIT 0;
+SELECT downtime_id,incident_id,machine_id FROM public.downtime_incidents LIMIT 0;
 RESET ROLE;
