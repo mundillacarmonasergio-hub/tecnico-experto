@@ -180,7 +180,7 @@ function Dashboard({
       <header className="dashboard-header">
         <div className="workspace-brand-row">
           <div className="workspace-icon workspace-icon--brand"><WorkspaceIcon kind="brand" /></div>
-          <p className="dashboard-eyebrow">TÉCNICO EXPERTO · ÁREA DE TRABAJO</p>
+          <p className="dashboard-eyebrow">TÉCNICO EXPERTO  ÁREA DE TRABAJO</p>
         </div>
         <h1>Panel principal</h1>
         <p className="dashboard-subtitle">
