@@ -344,4 +344,35 @@ class IncidentIntegrationTest extends AbstractIntegrationTest {
         assertThat(confirmed.getProductionConfirmedAt()).isAfterOrEqualTo(closed.getClosedAt());
         assertThat(participants.findById(pid).orElseThrow().getExitReason()).isEqualTo(ParticipantExitReason.VOLUNTARIA);
     }
+
+    @Test
+    void historial_filtra_fecha_de_cierre_madrid_con_paginacion_y_permisos() throws Exception {
+        String admin = login(Role.ADMIN);
+        String owner = login(Role.OPERARIO);
+        String outsider = login(Role.OPERARIO);
+        String uid = createMachine(admin);
+        String base = "/api/machines/" + uid + "/incidents";
+        var ids = new ArrayList<String>();
+        for (String timestamp : List.of("2026-10-24T22:00:00Z", "2026-10-25T22:59:59Z", "2026-10-25T23:00:00Z")) {
+            String id = idFrom(postJson(base, "{\"symptomText\":\"Prueba de historial\"}", owner).body());
+            String p = idFrom(postJson("/api/incidents/" + id + "/participants/join", "{}", owner).body());
+            assertThat(postJson("/api/incidents/" + id + "/participants/" + p + "/leave", "{}", owner).statusCode()).isEqualTo(200);
+            var closed = java.time.Instant.parse(timestamp);
+            jdbc.update("UPDATE incidents SET opened_at = ?, closed_at = ? WHERE id = ?",
+                    java.sql.Timestamp.from(closed.minusSeconds(60)), java.sql.Timestamp.from(closed), UUID.fromString(id));
+            ids.add(id);
+        }
+        String openId = idFrom(postJson(base, "{\"symptomText\":\"Todavía abierta\"}", owner).body());
+        String url = base + "/history?from=2026-10-25&to=2026-10-25";
+        var page = get(url, owner);
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains(ids.get(0), ids.get(1)).doesNotContain(ids.get(2), openId);
+        assertThat(get(url, admin).body()).contains(ids.get(0), ids.get(1));
+        assertThat(get(url, outsider).body()).doesNotContain(ids.get(0), ids.get(1));
+        assertThat(get(url + "&size=1&page=0", owner).body()).contains(ids.get(1)).doesNotContain(ids.get(0));
+        assertThat(get(url + "&size=1&page=1", owner).body()).contains(ids.get(0)).doesNotContain(ids.get(1));
+        assertThat(get(base + "/history?from=2026-10-26", owner).body()).contains(ids.get(2)).doesNotContain(ids.get(0), ids.get(1), openId);
+        assertThat(get(base + "/history?from=2026-10-26&to=2026-10-25", owner).statusCode()).isEqualTo(400);
+        assertThat(get(base + "/history", null).statusCode()).isEqualTo(401);
+    }
 }
