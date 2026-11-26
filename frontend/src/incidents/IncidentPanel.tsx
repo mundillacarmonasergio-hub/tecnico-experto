@@ -256,7 +256,6 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
     <p className="incident-current-status">ESTADO: <strong>{status.replace('_', ' ')}</strong></p>
     {!production && status === 'CERRADA' && (closureReason === 'INACTIVIDAD' || closureReason === 'SIN_PARTICIPANTES') && <p className="incident-note">Cerrada sin resolución confirmada. No se ha confirmado la vuelta a producción.</p>}
     {error && <p role="alert" className="incident-error">{error}</p>}
-    <button className="incident-btn incident-btn--refresh" type="button" disabled={busy} onClick={() => { setError(''); setReload(v => v + 1) }}>Actualizar conversación</button>
     {!ready && <p role="status">Información pendiente de actualización.</p>}
     <h4 className="incident-people-title">Participantes activos ({participants.length})</h4>
     <ul className="incident-people">{participants.map(p => <li key={p.id}>
