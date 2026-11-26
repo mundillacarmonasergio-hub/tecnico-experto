@@ -1,7 +1,7 @@
 // Motor ASCII determinista; coordenadas y opacidad por carácter.
-export const DURATION = 10200;
-export const DISSOLVE_START = 7300;
-export const DISSOLVE_END = 9600;
+export const DURATION = 11900;
+export const DISSOLVE_START = 7600;
+export const DISSOLVE_END = 10100;
 export const GLYPHS = " .:-=+*#%@";
 export const COLORS = ["#190913","#45132d","#6c2043","#a83b69","#d15b92","#e97eaf","#f49cc5","#ffb9d9","#ffdbec","#fff1f8"];
 function clamp(n){return Math.max(0,Math.min(1,n))}
@@ -30,7 +30,8 @@ function makeSurface(){
      const rim=Math.exp(-(((u-.88)/.14)**2));
      const fold=Math.cos(v*7+u*2.1);
      const light=clamp(.12+.34*u+.20*rim+.15*Math.abs(v)+.10*fold+.09*Math.cos(base-.7));
-     points.push({x:r*ca-w*sa,y:r*sa+w*ca,z,light,u,k,angle:base+v*.35});
+     const angle=base+v*.35;
+     points.push({x:r*ca-w*sa,y:r*sa+w*ca,z,light,u,k,a,cosLight:Math.cos(angle-.8),sinLight:Math.sin(angle-.8)});
     }
    }
   }
@@ -45,15 +46,20 @@ function flowerFrame(ms,cols,rows,reduced=false){
  const grow=ease((t-150)/2100);
  const opening=ease((t-2300)/2700);
  const scale=Math.min(cols*.37,rows*.64)*(.035+.965*grow);
- const rotation=reduced?0.25:.12+t*.00027;
+ // La rotación nunca se detiene al terminar la apertura.
+ const rotation=.12+t*(reduced?.00020:.00035);
  const tilt=reduced?.28:.52-.24*opening+.045*Math.sin(t*.0011);
  const c=Math.cos(rotation),s=Math.sin(rotation),ct=Math.cos(tilt),st=Math.sin(tilt);
  const unfold=[0,1,2,3].map(k=>ease((t-2150-k*270)/2450));
  const aspect=.56;
+ // El giro de cada anillo depende solo de la fase y de la posición radial.
+ const twists=unfold.map((o,k)=>Array.from({length:53},(_,a)=>{
+  const angle=(1-o)*(.50+k*.1)*a/52;
+  return [Math.cos(angle),Math.sin(angle)];
+ }));
  for(const p of surface){
   const o=unfold[p.k], spread=.32+.68*o;
-  const twist=(1-o)*(.50+p.k*.1)*p.u;
-  const tc=Math.cos(twist),ts=Math.sin(twist);
+  const [tc,ts]=twists[p.k][p.a];
   const xx=p.x*tc-p.y*ts,yy=p.x*ts+p.y*tc;
   const x=(xx*c-yy*s)*spread,y=(xx*s+yy*c)*spread;
   const z=p.z+(1-o)*p.u*(.74-p.k*.10);
@@ -64,32 +70,41 @@ function flowerFrame(ms,cols,rows,reduced=false){
   const idx=row*cols+col;
   if(d<=depth[idx])continue;
   depth[idx]=d;
-  const light=clamp(p.light+.13*Math.cos(p.angle+rotation-.8)+.06*d);
+  const light=clamp(p.light+.13*(p.cosLight*c-p.sinLight*s)+.06*d);
   shade[idx]=1+Math.round(light*(GLYPHS.length-2));
  }
  return shade;
 }
+let dissolveCache=null;
 export function makeAsciiFrame(ms,cols,rows,reduced=false){
  if(ms<DISSOLVE_START){
   const shade=flowerFrame(ms,cols,rows,reduced);
   return Array.from(shade,(level,i)=>level?{col:i%cols,row:Math.floor(i/cols),level,alpha:1}:null).filter(Boolean);
  }
- const frozen=flowerFrame(DISSOLVE_START,cols,rows,reduced);
  const progress=clamp((ms-DISSOLVE_START)/(DISSOLVE_END-DISSOLVE_START));
  if(progress>=1)return [];
+ // Solo se calcula una vez la silueta de partida de la disolución.
+ if(!dissolveCache||dissolveCache.cols!==cols||dissolveCache.rows!==rows||dissolveCache.reduced!==reduced){
+  dissolveCache={cols,rows,reduced,frozen:flowerFrame(DISSOLVE_START,cols,rows,reduced)};
+ }
+ const frozen=dissolveCache.frozen;
+ const rotation=(ms-DISSOLVE_START)*(reduced?.00020:.00035);
+ const c=Math.cos(rotation),s=Math.sin(rotation);
  const cells=[];
  for(let i=0;i<frozen.length;i++){
   if(!frozen[i])continue;
   const col=i%cols,row=Math.floor(i/cols);
   const noise=hash(i+17);
   const front=.62*(col/Math.max(1,cols-1))+.38*noise;
-  const start=.55*front;
+  const start=.34*front;
   const local=clamp((progress-start)/Math.max(.1,1-start));
-  const vanish=clamp((local-(.38+.25*noise))/.32);
-  const alpha=(1-vanish)*(1-.35*local);
+  const vanish=ease(local/(.78+.22*noise));
+  const alpha=(1-vanish)*(1-.12*progress);
   if(alpha<=.015)continue;
-  const drift=reduced?0:local*local;
-  cells.push({col:col+drift*cols*(.12+.36*noise),row:row-drift*rows*(.06+.38*hash(i+9000)),level:Math.max(1,Math.round(frozen[i]*(1-.6*local))),alpha});
+  const drift=local*local*(reduced?.55:1);
+  // Continuar la rotación durante la dispersión, sin congelar el fotograma.
+  const x=col-(cols-1)/2,y=(row-(rows-1)/2)/.56;
+  cells.push({col:(cols-1)/2+x*c-y*s+drift*cols*(.12+.36*noise),row:(rows-1)/2+(x*s+y*c)*.56-drift*rows*(.06+.38*hash(i+9000)),level:Math.max(1,Math.round(frozen[i]*(1-.6*local))),alpha});
  }
  return cells;
 }
