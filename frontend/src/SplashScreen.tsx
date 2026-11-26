@@ -1,14 +1,14 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './SplashScreen.css'
 
-const DURATION = 7600
+const DURATION = 8500
 const TAU = Math.PI * 2
 const GLYPHS = '.:-=+*#%@'
-const COLORS = ['#35506c', '#4a6584', '#607e9e', '#7897b9', '#94b1d0', '#aec7e0', '#c8dcf0', '#e1edfa', '#f5faff']
+const COLORS = ['#58203e', '#853052', '#ad416f', '#d15b92', '#e97eaf', '#f49cc5', '#ffb9d9', '#ffdbec', '#fff0f7']
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
 const ease = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t) }
 
-type Sample = { x: number; y: number; z: number; light: number; u: number; angle: number }
+type Sample = { x: number; y: number; z: number; light: number; u: number; angle: number; ring: number }
 
 // Superficies de pétalos densamente muestreadas; el resultado visible son
 // caracteres ASCII en una cuadrícula monoespaciada, con profundidad por celda.
@@ -20,7 +20,7 @@ function rose(): Sample[] {
     { petals: 5, radius: 0.49, height: 0.31, offset: 1.15, width: 0.36 },
     { petals: 3, radius: 0.26, height: 0.43, offset: 1.65, width: 0.29 },
   ]
-  for (const ring of rings) {
+  for (const [ringIndex, ring] of rings.entries()) {
     for (let petal = 0; petal < ring.petals; petal++) {
       const base = petal * TAU / ring.petals + ring.offset
       for (let a = 0; a <= 60; a++) {
@@ -35,7 +35,7 @@ function rose(): Sample[] {
           points.push({
             x: radial * Math.cos(angle) - lateral * Math.sin(angle),
             y: radial * Math.sin(angle) + lateral * Math.cos(angle),
-            z, light, u, angle,
+            z, light, u, angle, ring: ringIndex,
           })
         }
       }
@@ -48,15 +48,21 @@ const surface = rose()
 
 export function SplashScreen({ onFinish }: { onFinish: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const [animate, setAnimate] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [fading, setFading] = useState(false)
   useEffect(() => {
     const element = canvas.current
     const ctx = element?.getContext('2d')
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const timer = window.setTimeout(onFinish, reduced ? 2600 : DURATION)
-    if (!element || !ctx) return () => window.clearTimeout(timer)
-    const start = performance.now()
+    if (!element || !ctx) {
+      const timer = window.setTimeout(onFinish, 1200)
+      return () => window.clearTimeout(timer)
+    }
+    const reduced = !animate
     let frame = 0
-    let lastFrame = -100
+    let previous = 0
+    let elapsed = 0
+    let paintedAt = -100
+    let ending = false
     let width = 1
     let height = 1
     let cellWidth = 7
@@ -84,19 +90,25 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
       shades = new Int8Array(cols * rows)
     }
     const render = (elapsed: number) => {
-      const open = ease((elapsed - 150) / 3300)
-      const size = Math.min(width, height) * (0.075 + 0.355 * open)
-      const rotation = elapsed * 0.00024
+      const open = ease(elapsed / 4600)
+      const size = Math.min(width, height) * (0.18 + 0.25 * open)
+      const rotation = elapsed * 0.00065
       const c = Math.cos(rotation), s = Math.sin(rotation)
-      const tilt = 0.29 + 0.12 * Math.sin(elapsed * 0.0008)
+      const tilt = 0.80 - 0.37 * open + 0.19 * Math.sin(elapsed * 0.0012)
       const ct = Math.cos(tilt), st = Math.sin(tilt)
       depths.fill(-Infinity)
       shades.fill(-1)
       for (const p of surface) {
-        const spread = 0.36 + 0.64 * open
-        const x = (p.x * c - p.y * s) * spread
-        const y = (p.x * s + p.y * c) * spread
-        const z = p.z + (1 - open) * p.u * 0.44
+        // Las capas exteriores se abren primero; las interiores después.
+        const unfolding = ease((elapsed - p.ring * 380) / 3800)
+        const spread = 0.28 + 0.72 * unfolding
+        const twist = (1 - unfolding) * (0.48 + p.ring * 0.10) * p.u
+        const tc = Math.cos(twist), ts = Math.sin(twist)
+        const xx = p.x * tc - p.y * ts
+        const yy = p.x * ts + p.y * tc
+        const x = (xx * c - yy * s) * spread
+        const y = (xx * s + yy * c) * spread
+        const z = p.z + (1 - unfolding) * p.u * (0.95 - p.ring * 0.12)
         const depth = y * st + z * ct
         const perspective = 3.8 / (3.8 - depth)
         const px = width / 2 + x * size * perspective
@@ -107,7 +119,7 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
         const index = row * cols + col
         if (depth <= depths[index]) continue
         depths[index] = depth
-        const light = clamp(p.light + 0.12 * Math.cos(p.angle + rotation - 0.8) + 0.13 * depth)
+        const light = clamp(0.12 + 0.76 * p.light + 0.22 * Math.cos(p.angle + rotation - 0.8) + 0.12 * depth)
         shades[index] = Math.min(GLYPHS.length - 1, Math.round(light * (GLYPHS.length - 1)))
       }
       ctx.clearRect(0, 0, width, height)
@@ -118,27 +130,34 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
         ctx.fillText(GLYPHS[shade], (i % cols) * cellWidth, (Math.floor(i / cols) + 0.5) * cellHeight)
       }
     }
+    // El reloj empieza cuando se dibuja el primer fotograma y no salta
+    // al final si la pestaña estuvo oculta o el navegador estuvo ocupado.
     const draw = (time: number) => {
-      const elapsed = time - start
-      if (time - lastFrame >= 1000 / 30) {
+      if (previous !== 0 && !document.hidden) elapsed += Math.min(50, time - previous)
+      previous = time
+      if (elapsed - paintedAt >= 1000 / 30) {
         render(elapsed)
-        lastFrame = time
+        paintedAt = elapsed
       }
-      if (elapsed < DURATION) frame = window.requestAnimationFrame(draw)
+      if (elapsed >= DURATION - 650 && !ending) { ending = true; setFading(true) }
+      if (elapsed >= DURATION) { onFinish(); return }
+      frame = window.requestAnimationFrame(draw)
     }
     resize()
-    if (reduced) render(4400)
-    else { render(0); frame = window.requestAnimationFrame(draw) }
-    const onResize = () => { resize(); if (reduced) render(4400) }
+    render(reduced ? 5500 : 0)
+    // En modo de movimiento reducido se ofrece reproducir voluntariamente.
+    const timer = reduced ? window.setTimeout(onFinish, 3500) : undefined
+    if (!reduced) frame = window.requestAnimationFrame(draw)
+    const onResize = () => { resize(); render(reduced ? 5500 : elapsed) }
     window.addEventListener('resize', onResize)
     return () => {
       window.clearTimeout(timer)
       window.cancelAnimationFrame(frame)
       window.removeEventListener('resize', onResize)
     }
-  }, [onFinish])
+  }, [onFinish, animate])
 
-  return <main className="splash-screen" aria-label="Bienvenida a Técnico Experto">
+  return <main className={`splash-screen${fading ? " splash-fading" : ""}${animate ? "" : " splash-static"}`} aria-label="Bienvenida a Técnico Experto">
     <div className="splash-center">
       <canvas ref={canvas} className="splash-bloom" aria-hidden="true" />
       <div className="splash-brand">
@@ -147,6 +166,9 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
         <div className="splash-progress" aria-hidden="true"><span /></div>
       </div>
     </div>
-    <button type="button" className="splash-skip" onClick={onFinish}>Omitir introducción</button>
+    <div className="splash-controls">
+      {!animate && <button type="button" className="splash-skip" onClick={() => setAnimate(true)}>Reproducir animación</button>}
+      <button type="button" className="splash-skip" onClick={onFinish}>Omitir introducción</button>
+    </div>
   </main>
 }
