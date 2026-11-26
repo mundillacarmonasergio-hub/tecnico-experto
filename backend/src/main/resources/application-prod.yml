@@ -5,3 +5,16 @@ logging:
       console: ecs
   level:
     root: INFO
+
+server:
+  address: 127.0.0.1
+  forward-headers-strategy: none
+  max-http-request-header-size: 16KB
+
+spring:
+  mvc:
+    log-request-details: false
+
+app:
+  assistant:
+    mock-enabled: false
