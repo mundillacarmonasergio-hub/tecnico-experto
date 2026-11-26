@@ -106,12 +106,27 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
       <p className="incident-list-intro">Si la avería ya está registrada, incorpórate en lugar de crear otra.</p>
       {open.length === 0 && <p>No hay incidencias activas en el listado.</p>}
       <div className="incident-list">{open.map(i => renderIncident(i, history.some(h => h.id === i.id)))}</div>
-      <form className="incident-form" onSubmit={event => void create(event)}>
-        <label htmlFor="incident-symptom">Describir una avería diferente</label>
-        <textarea id="incident-symptom" rows={3} maxLength={2000} required value={symptom}
-          onChange={event => setSymptom(event.target.value)} />
-        <button className="incident-btn incident-btn--primary" type="submit" disabled={busy}>Registrar nueva incidencia</button>
-      </form>
+      <section className="incident-create-card" aria-labelledby="incident-create-title">
+        <div className="incident-create-heading">
+          <div className="incident-create-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+          </div>
+          <div>
+            <h3 id="incident-create-title">Nueva incidencia</h3>
+            <p>Registra una avería que todavía no esté en el listado.</p>
+          </div>
+        </div>
+        <form className="incident-form incident-create-form" onSubmit={event => void create(event)}>
+          <label htmlFor="incident-symptom">Descripción de la avería</label>
+          <textarea id="incident-symptom" rows={3} maxLength={2000} required value={symptom}
+            placeholder="¿Qué problema presenta la máquina?"
+            onChange={event => setSymptom(event.target.value)} disabled={busy} />
+          <button className="incident-btn incident-btn--primary incident-create-submit" type="submit" disabled={busy || !symptom.trim()}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            {busy ? 'Procesando…' : 'Crear nueva incidencia'}
+          </button>
+        </form>
+      </section>
     </>}
     <h3>Otras incidencias visibles</h3>
     <div className="incident-list">{visibleHistory.map(i => renderIncident(i, true))}</div>
