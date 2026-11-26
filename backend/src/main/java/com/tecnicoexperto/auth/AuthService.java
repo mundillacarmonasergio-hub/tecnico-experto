@@ -41,7 +41,7 @@ public class AuthService {
         // antes de tocar la contraseña: si está bloqueado, ni se mira
         Optional<java.time.Duration> blocked = throttle.blockedFor(username, ip);
         if (blocked.isPresent()) {
-            log.warn("login bloqueado por demasiados intentos, usuario={}", sanitize(username));
+            log.warn("login bloqueado por demasiados intentos");
             throw new TooManyAttemptsException(blocked.get());
         }
 
@@ -54,16 +54,17 @@ public class AuthService {
 
         if (found.isEmpty() || !passwordOk || !found.get().isEnabled()) {
             throttle.recordFailure(username, ip);
-            log.warn("login fallido, usuario={}", sanitize(username));
+            log.warn("login fallido");
             throw new AuthenticationFailedException();
         }
 
         throttle.recordSuccess(username);
         User user = found.get();
-        log.info("login correcto, usuario={}", user.getUsername());
+        log.info("login correcto, usuario={}", user.getId());
 
         JwtService.IssuedToken access = jwt.issue(user);
         String refresh = refreshTokens.startSession(user.getId());
+        com.tecnicoexperto.audit.AuditContext.identify(user.getId());
         return new AuthTokens(access.value(), access.expiresInSeconds(), refresh);
     }
 
@@ -77,6 +78,7 @@ public class AuthService {
 
         User user = users.findById(rotation.get().userId()).orElseThrow(AuthenticationFailedException::new);
         JwtService.IssuedToken access = jwt.issue(user);
+        com.tecnicoexperto.audit.AuditContext.identify(user.getId());
         return new AuthTokens(access.value(), access.expiresInSeconds(), rotation.get().newToken());
     }
 
@@ -84,10 +86,4 @@ public class AuthService {
         refreshTokens.revokeSession(presentedRefreshToken);
     }
 
-    // el usuario lo escribe quien quiere: se limpia para que no pueda colar
-    // saltos de línea ni falsear entradas del log
-    private static String sanitize(String value) {
-        String cut = value.length() > 50 ? value.substring(0, 50) : value;
-        return cut.replaceAll("[^a-zA-Z0-9._-]", "?");
-    }
 }

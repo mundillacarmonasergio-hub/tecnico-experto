@@ -78,6 +78,7 @@ public class RefreshTokenService {
         }
         if (token.getUsedAt() != null) {
             tokens.revokeFamily(token.getFamilyId(), now);
+            com.tecnicoexperto.audit.AuditContext.identify(token.getUserId());
             log.warn("refresh token reutilizado, sesión revocada, usuario={}", token.getUserId());
             return Optional.empty();
         }
@@ -91,6 +92,7 @@ public class RefreshTokenService {
         if (tokens.markUsed(token.getId(), now) != 1) {
             // otra petición lo ha gastado a la vez: se trata como reutilización
             tokens.revokeFamily(token.getFamilyId(), now);
+            com.tecnicoexperto.audit.AuditContext.identify(token.getUserId());
             log.warn("refresh token usado en paralelo, sesión revocada, usuario={}", token.getUserId());
             return Optional.empty();
         }
@@ -103,7 +105,10 @@ public class RefreshTokenService {
     @Transactional
     public void revokeSession(String presented) {
         tokens.findByTokenHash(hash(presented))
-                .ifPresent(token -> tokens.revokeFamily(token.getFamilyId(), clock.instant()));
+                .ifPresent(token -> {
+                    tokens.revokeFamily(token.getFamilyId(), clock.instant());
+                    com.tecnicoexperto.audit.AuditContext.identify(token.getUserId());
+                });
     }
 
     // al desactivar un usuario se le cierran todas las sesiones

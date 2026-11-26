@@ -77,9 +77,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             throw ex;
         }
 
-        // el cliente solo recibe una referencia, el detalle (con traza) va al log
+        // Do not log exception messages, causes or stacks: they may contain credentials.
         String ref = UUID.randomUUID().toString();
-        log.error("error no controlado, ref={}", ref, ex);
+        log.error("error no controlado, ref={}, tipo={}", ref, ex.getClass().getName());
 
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.INTERNAL_SERVER_ERROR,

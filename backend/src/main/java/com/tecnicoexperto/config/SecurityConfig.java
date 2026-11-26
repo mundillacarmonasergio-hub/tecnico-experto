@@ -34,7 +34,7 @@ class SecurityConfig {
     private boolean secureCookie;
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, org.springframework.core.env.Environment environment) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, org.springframework.core.env.Environment environment, com.tecnicoexperto.audit.AuditWriter auditWriter) throws Exception {
         if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("prod")) && !secureCookie) {
             throw new IllegalStateException("Las cookies Secure son obligatorias en producción");
         }
@@ -50,6 +50,8 @@ class SecurityConfig {
         http
             .addFilterBefore(new ApiRateLimitFilter(environment.getProperty("app.rate-limit.auth-per-minute", Integer.class, 120),
                     environment.getProperty("app.rate-limit.api-per-minute", Integer.class, 2400)), org.springframework.security.web.csrf.CsrfFilter.class)
+            // Inside the security chain, after the bounded rate limiter and before CSRF.
+            .addFilterAfter(new com.tecnicoexperto.audit.SecurityAuditFilter(auditWriter), ApiRateLimitFilter.class)
             // Mantener el contrato previo de JWT sin cookies. Exigir CSRF
             // exclusivamente en las nuevas acciones de navegador con cookies.
             .csrf(csrf -> csrf

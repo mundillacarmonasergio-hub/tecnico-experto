@@ -30,6 +30,11 @@ BEGIN
         OR has_schema_privilege(a,'public','CREATE')
         OR has_schema_privilege('tecnico_ai','public','CREATE')
         OR has_schema_privilege('tecnico_etl','public','CREATE')
+        OR NOT has_table_privilege(a,'public.security_audit_events','INSERT')
+        OR has_any_column_privilege(a,'public.security_audit_events','SELECT,UPDATE')
+        OR has_table_privilege(a,'public.security_audit_events','DELETE,TRUNCATE')
+        OR has_any_column_privilege('tecnico_ai','public.security_audit_events','SELECT,INSERT,UPDATE')
+        OR has_any_column_privilege('tecnico_etl','public.security_audit_events','SELECT,INSERT,UPDATE')
     THEN RAISE EXCEPTION 'Service privilege check failed'; END IF;
 END $$;
 SET ROLE tecnico_ai;

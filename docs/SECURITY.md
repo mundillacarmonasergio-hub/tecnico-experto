@@ -77,3 +77,6 @@ Referencias: https://github.com/gitleaks/gitleaks ; https://semgrep.dev/products
 ### Integración de imágenes reforzadas
 - Gitleaks y Semgrep superados en la ejecución 45901338863; se documentaron cuatro coincidencias históricas exactas de fixtures de pruebas.
 - Imágenes reforzadas verificadas en AMD64 y ARM64: [45902964638](https://github.com/mundillacarmonasergio-hub/tecnico-experto/actions/runs/45902964638), 0 hallazgos HIGH/CRITICAL. El Compose principal pasa a usar esos Dockerfiles; ver [migración lógica](HARDENED-DATABASE.md). Nueva validación de integración y migración local pendientes. No se ha auditado todavía el warehouse del compose adicional.
+
+### 12.6B.5 — Auditoría HTTP inicial
+V12 y permisos de solo inserción, pruebas de acceso y de rechazo de mutaciones. Ver [AUDIT.md](AUDIT.md) para cobertura, limitaciones y activación. Pendiente CI/local.
