@@ -1,26 +1,10 @@
-.splash-screen {
-  position: fixed; inset: 0; z-index: 100;
-  display: grid; place-items: center; overflow: auto;
-  box-sizing: border-box; padding: 1.25rem;
-  background: #050306; color: #fff0f7; text-align: center;
-  opacity: 1; transition: opacity .65s ease;
-}
-.splash-screen.splash-fading { opacity: 0; }
-.splash-center { display: grid; justify-items: center; width: 100%; max-width: 850px; }
-.splash-bloom { display: block; --bloom-size: min(90vw, 65dvh, 740px); width: var(--bloom-size); height: var(--bloom-size); }
-.splash-brand { animation: splash-brand-in .85s ease 2.6s both; }
-.splash-brand h1 { margin: .6rem 0; color: #f8fafc; font-size: clamp(1.7rem, 6vw, 2.55rem); font-weight: 550; letter-spacing: -.045em; line-height: 1.2; }
-.splash-brand p { color: #e9a5c7; font-size: clamp(.75rem, 3vw, .9rem); letter-spacing: .065em; }
-.splash-progress { width: 104px; height: 2px; margin: 1.6rem auto 0; background: #452236; border-radius: 4px; overflow: hidden; }
-.splash-progress span { display: block; height: 100%; background: #f49cc5; transform-origin: left; animation: splash-progress 5.2s linear 2.6s both; }
+.splash-screen { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: hidden; background: #050306; color: #fff0f7; text-align: center; }
+.splash-bloom { display: block; --bloom-size: min(96vw, 88dvh, 850px); width: var(--bloom-size); height: var(--bloom-size); grid-area: 1 / 1; }
+.splash-brand { grid-area: 1 / 1; opacity: 0; transition: opacity .65s ease; pointer-events: none; padding: 1rem; }
+.splash-brand-visible { opacity: 1; }
+.splash-brand h1 { color: #fff0f7; font-size: clamp(1.7rem, 6vw, 2.55rem); margin: 0 0 .75rem; line-height: 1.2; }
+.splash-brand p { color: #e9a5c7; font-size: .9rem; }
 .splash-controls { position: absolute; bottom: max(1rem, env(safe-area-inset-bottom)); right: 1.25rem; left: 1.25rem; display: flex; justify-content: flex-end; gap: .65rem; flex-wrap: wrap; }
 .splash-skip { border: 1px solid #5b7499; border-radius: .55rem; background: #28364e; color: #f8fafc; min-height: 44px; padding: .65rem .85rem; font: inherit; font-size: .75rem; cursor: pointer; }
 .splash-skip:focus-visible { outline: 2px solid #bfdbfe; outline-offset: 3px; }
-@keyframes splash-brand-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes splash-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-
-@media (max-height: 420px) { .splash-bloom { --bloom-size: min(43dvh, 230px); } .splash-progress { margin-top: .7rem; } }
-@media (prefers-reduced-motion: reduce) {
-  .splash-screen.splash-static { transition: none; }
-  .splash-static .splash-brand, .splash-static .splash-progress span { animation: none; }
-}
+@media (prefers-reduced-motion: reduce) { .splash-brand { transition: none; } }
