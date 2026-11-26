@@ -214,3 +214,54 @@
   .incident-history-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .incident-history-filter-grid button { grid-column: 1 / -1; }
 }
+
+/* La lista activa y el equipo comparten la identidad de las tarjetas de historial. */
+.incident-active-card { margin-top: 1.5rem; padding: 1.15rem; background: #182233; border: 1px solid #5b7499; border-radius: .85rem; }
+.incident-active-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .9rem; }
+.incident-active-card .incident-create-heading h3 { margin: 0; font-size: 1.15rem; line-height: 1.4; }
+.incident-sync-status { display: inline-flex; gap: .4rem; align-items: center; font-size: .72rem; color: #b6c5d7; }
+.incident-sync-status i { display: block; flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: #93b4df; }
+.incident-active-summary { margin: 1rem 0 .75rem; color: #aebed2; font-size: .82rem; }
+.incident-active-card .incident-list { gap: .7rem; }
+.incident-active-card .incident-active-entry { padding: .15rem; background: #111827; border-color: #475569; border-radius: .75rem; }
+.incident-active-entry .incident-toggle { padding: .9rem 2.5rem .9rem .9rem; }
+.incident-active-entry .incident-toggle:hover:not(:disabled), .incident-history-entry .incident-toggle:hover:not(:disabled) { background: #1b283a; }
+.incident-active-item-top { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .7rem; margin-bottom: .65rem; }
+.incident-active-status, .incident-active-entry .incident-active-item-top .incident-active-status { display: inline-flex; align-items: center; gap: .4rem; flex: 0 0 auto; width: fit-content; margin: 0; padding: .25rem .55rem; border: 1px solid; border-radius: .4rem; font-size: .73rem; font-weight: 650; line-height: 1.4; }
+.incident-active-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.incident-active-status--open { color: #fcdca1; background: #473720; border-color: #826137; }
+.incident-active-status--working { color: #bfdbfe; background: #243b55; border-color: #5b7499; }
+.incident-detail-status--closed { color: #cbd5e1; background: #334155; border-color: #64748b; }
+.incident-active-entry .incident-active-item-top .incident-access-label { margin: 0; color: #9bb9df; font-size: .75rem; }
+.incident-active-symptom { display: block; font-size: 1rem; line-height: 1.5; color: #f1f5f9; white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: .4rem; }
+.incident-active-date { display: block; font-size: .78rem; color: #aebed2; }
+.incident-active-entry .incident-toggle .incident-active-hint { color: #9bb9df; font-size: .77rem; font-weight: 500; margin-top: .6rem; }
+.incident-entry .incident-chat { padding: 1rem .85rem .85rem; margin: 0 .6rem .6rem; border-top: 1px solid #475569; }
+.incident-detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .85rem; flex-wrap: wrap; margin-bottom: 1.15rem; }
+.incident-detail-heading > div { flex: 1 1 220px; min-width: 0; }
+.incident-chat .incident-detail-heading h3 { margin: 0 0 .45rem; font-size: 1.05rem; font-weight: 650; }
+.incident-chat .incident-detail-heading .incident-description { margin: 0; font-size: .88rem; line-height: 1.5; color: #b6c5d7; white-space: pre-wrap; }
+.incident-loading-label { font-size: .8rem; color: #aebed2; }
+.incident-team-card { background: #182233; border: 1px solid #475569; border-radius: .8rem; padding: .9rem; }
+.incident-team-card .incident-create-icon { flex-basis: 36px; width: 36px; height: 36px; }
+.incident-team-card .incident-create-icon svg { width: 20px; height: 20px; }
+.incident-team-header h4 { margin: 0; font-size: .98rem; font-weight: 650; }
+.incident-team-header p { margin: .2rem 0 0; font-size: .78rem; color: #aebed2; }
+.incident-team-card .incident-people { margin-top: .8rem; gap: .5rem; }
+.incident-team-card .incident-people li { display: flex; align-items: center; gap: .7rem; background: #202c3d; border-color: #475569; border-radius: .65rem; padding: .65rem .75rem; }
+.incident-person-avatar { flex: 0 0 35px; width: 35px; height: 35px; display: grid; place-items: center; border-radius: 50%; background: #354963; color: #dbeafe; font-size: .77rem; font-weight: 650; }
+.incident-person-info { min-width: 0; }
+.incident-person-info strong { color: #f1f5f9; font-size: .86rem; }
+.incident-team-card .incident-person-info span { margin: .15rem 0 0; font-size: .74rem; color: #aebed2; }
+.incident-team-empty { color: #aebed2; font-size: .82rem; }
+.incident-team-card .incident-actions { margin: .85rem 0 0; }
+.incident-entry .incident-join { margin: .35rem .75rem .75rem; padding: .9rem; background: #182233; border: 1px solid #475569; border-radius: .65rem; font-size: .88rem; color: #cbd5e1; }
+.incident-chat-controls { border: 0; margin-top: 1rem; padding: 0; }
+.incident-production, .incident-production-confirmed { margin: .85rem 0 0; }
+.incident-downtime h4 { font-weight: 650; font-size: 1rem; }
+@media (max-width: 540px) {
+  .incident-active-card { padding: .9rem; }
+  .incident-entry .incident-chat { margin: 0 .2rem .4rem; padding: .85rem .35rem .5rem; }
+  .incident-team-card .incident-actions button { width: 100%; }
+  .incident-active-card .incident-create-heading p { font-size: .78rem; }
+}
