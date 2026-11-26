@@ -2,13 +2,13 @@
 
 import logging
 import os
-import secrets
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Header, UploadFile, File, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .database import check_database
+from .security import InternalSecurityMiddleware, token_matches
 from .chunking import (
     ChunkLimitExceeded,
     DocumentNotFound,
@@ -31,7 +31,13 @@ app = FastAPI(
     title="Técnico Experto - servicio documental",
     version="0.1.0",
     description="Servicio interno documental y búsqueda semántica. Sin diagnósticos de IA.",
+    debug=False,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
+
+app.add_middleware(InternalSecurityMiddleware, pdf_limit=MAX_PDF_BYTES)
 
 
 @app.get("/health")
@@ -54,7 +60,7 @@ def ready() -> dict[str, str]:
 def require_internal_token(x_internal_token: str | None = Header(default=None)) -> None:
     """Fail-closed; endpoint privado solo para pruebas locales."""
     expected = os.environ.get("AI_INTERNAL_TOKEN", "")
-    if not expected or not x_internal_token or not secrets.compare_digest(x_internal_token, expected):
+    if not token_matches(x_internal_token, expected):
         raise HTTPException(status_code=401, detail="unauthorized")
 
 
@@ -72,7 +78,7 @@ async def upload_document(machine_uid: str, file: UploadFile = File(...)) -> dic
     except MachineNotFound:
         raise HTTPException(status_code=404, detail="machine_not_found") from None
     except Exception:
-        logger.exception("Fallo interno al almacenar un documento")
+        logger.error("Fallo interno al almacenar un documento", exc_info=False)
         raise HTTPException(status_code=503, detail="document_storage_unavailable") from None
     finally:
         await file.close()
