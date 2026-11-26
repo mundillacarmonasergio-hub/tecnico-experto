@@ -1,9 +1,12 @@
 // Motor ASCII determinista; coordenadas y opacidad por carácter.
-export const DURATION = 11900;
+export const DURATION = 13500;
 export const DISSOLVE_START = 7600;
-export const DISSOLVE_END = 10100;
+export const DISSOLVE_END = 11700;
 export const GLYPHS = " .:-=+*#%@";
 export const COLORS = ["#190913","#45132d","#6c2043","#a83b69","#d15b92","#e97eaf","#f49cc5","#ffb9d9","#ffdbec","#fff1f8"];
+export const CORE_COLORS = ["#241504","#523008","#84500c","#b67b15","#dca32a","#f3c34a","#ffdc74","#ffeda8","#fff5c9","#fffbe5"];
+const PETAL_END = 10100;
+const CORE_START = 10450;
 function clamp(n){return Math.max(0,Math.min(1,n))}
 function ease(n){const t=clamp(n);return t*t*(3-2*t)}
 function hash(n){n=Math.imul(n^0x9e3779b9,0x85ebca6b);n=Math.imul(n^(n>>>13),0xc2b2ae35);return ((n^(n>>>16))>>>0)/4294967296}
@@ -85,8 +88,8 @@ export function makeAsciiFrame(ms,cols,rows,reduced=false){
   const shade=flowerFrame(ms,cols,rows,reduced);
   return Array.from(shade,(level,i)=>level?{col:i%cols,row:Math.floor(i/cols),level,alpha:1}:null).filter(Boolean);
  }
- const progress=clamp((ms-DISSOLVE_START)/(DISSOLVE_END-DISSOLVE_START));
- if(progress>=1)return [];
+ const progress=clamp((ms-DISSOLVE_START)/(PETAL_END-DISSOLVE_START));
+ if(ms>=DISSOLVE_END)return [];
  // Solo se calcula una vez la silueta de partida de la disolución.
  if(!dissolveCache||dissolveCache.cols!==cols||dissolveCache.rows!==rows||dissolveCache.reduced!==reduced){
   dissolveCache={cols,rows,reduced,frozen:flowerFrame(DISSOLVE_START,cols,rows,reduced)};
@@ -96,7 +99,7 @@ export function makeAsciiFrame(ms,cols,rows,reduced=false){
  const c=Math.cos(rotation),s=Math.sin(rotation);
  const cells=[];
  for(let i=0;i<frozen.length;i++){
-  if(!frozen[i])continue;
+  if(!frozen[i]||progress>=1)continue;
   const col=i%cols,row=Math.floor(i/cols);
   const noise=hash(i+17);
   const front=.62*(col/Math.max(1,cols-1))+.38*noise;
@@ -109,6 +112,44 @@ export function makeAsciiFrame(ms,cols,rows,reduced=false){
   // Continuar la rotación durante la dispersión, sin congelar el fotograma.
   const x=col-(cols-1)/2,y=(row-(rows-1)/2)/.56;
   cells.push({col:(cols-1)/2+x*c-y*s+drift*cols*(.12+.36*noise),row:(rows-1)/2+(x*s+y*c)*.56-drift*rows*(.06+.38*hash(i+9000)),level:Math.max(1,Math.round(frozen[i]*(1-.6*local))),alpha});
+ }
+ return cells.concat(coreFrame(ms,cols,rows,reduced));
+}
+
+ // El núcleo se revela al separarse los pétalos y conserva su propia geometría.
+ // Su radio depende del mismo tamaño proyectado de la rosa.
+function coreFrame(ms,cols,rows,reduced){
+ const reveal=ease((ms-DISSOLVE_START)/1150);
+ if(reveal<=0)return [];
+ const progress=clamp((ms-CORE_START)/(DISSOLVE_END-CORE_START));
+ const scale=Math.min(cols*.37,rows*.64);
+ const radius=scale*.21;
+ const turn=.12+ms*(reduced?.00020:.00035);
+ const c=Math.cos(turn),s=Math.sin(turn);
+ const cells=[];
+ const cx=(cols-1)/2,cy=(rows-1)/2-scale*.04;
+ const grid=new Map();
+ for(let i=0;i<1100;i++){
+  const angle=i*2.399963229728653;
+  const q=Math.sqrt((i+.5)/1100);
+  const r=radius*q*(.93+.07*Math.cos(angle*5));
+  const x=r*Math.cos(angle),y=r*Math.sin(angle);
+  const col=Math.round(cx+x*c-y*s);
+  const row=Math.round(cy+(x*s+y*c)*.56);
+  if(col<0||col>=cols||row<0||row>=rows)continue;
+  const level=Math.min(9,Math.max(3,Math.round(5+2*(1-q)+2*Math.cos(angle+turn)*q)));
+  const key=row*cols+col;
+  if(!grid.has(key)||grid.get(key)<level)grid.set(key,level);
+ }
+ for(const [key,level] of grid){
+  const col=key%cols,row=Math.floor(key/cols),noise=hash(key+7921);
+  const local=clamp((progress-.20*noise)/(1-.20*noise));
+  const alpha=reveal*(1-ease(local));
+  if(alpha<=.015)continue;
+  const drift=local*local*(reduced?.55:1);
+  const dx=col-cx,dy=(row-cy)/.56;
+  const length=Math.hypot(dx,dy)||1;
+  cells.push({col:col+dx/length*radius*drift*2+drift*cols*.10,row:row+dy/length*radius*.56*drift*2-drift*rows*.15,level:Math.max(2,Math.round(level*(1-.35*local))),alpha,core:true});
  }
  return cells;
 }
