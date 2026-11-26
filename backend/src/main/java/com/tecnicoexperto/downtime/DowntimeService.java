@@ -1,0 +1,72 @@
+package com.tecnicoexperto.downtime;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import com.tecnicoexperto.common.error.BadRequestException;
+import com.tecnicoexperto.common.error.ConflictException;
+import com.tecnicoexperto.common.error.NotFoundException;
+import com.tecnicoexperto.machine.Machine;
+import com.tecnicoexperto.machine.MachineRepository;
+import com.tecnicoexperto.machine.MachineService;
+import com.tecnicoexperto.user.User;
+import com.tecnicoexperto.user.UserRepository;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class DowntimeService {
+    private final MachineDowntimeRepository downtimes;
+    private final MachineRepository machines;
+    private final MachineService machineService;
+    private final UserRepository users;
+
+    DowntimeService(MachineDowntimeRepository downtimes, MachineRepository machines,
+            MachineService machineService, UserRepository users) {
+        this.downtimes = downtimes;
+        this.machines = machines;
+        this.machineService = machineService;
+        this.users = users;
+    }
+
+    @Transactional
+    public DowntimeResponse start(String uid, UUID actor, StartDowntimeRequest request) {
+        requireEnabled(actor);
+        String normalized = uid.trim().toUpperCase(Locale.ROOT);
+        if (!normalized.matches("^[A-Z0-9-]{3,32}$")) throw new NotFoundException("Máquina no encontrada");
+        // Todas las altas y futuras finalizaciones deben serializarse por máquina.
+        Machine machine = machines.findByUidForUpdate(normalized)
+                .filter(Machine::isActive)
+                .orElseThrow(() -> new NotFoundException("Máquina no encontrada"));
+        if (downtimes.findByMachineIdAndEndedAtIsNull(machine.getId()).isPresent()) {
+            throw new ConflictException("La máquina ya tiene una parada activa");
+        }
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        Instant startedAt = request.startedAt() == null ? now : request.startedAt().truncatedTo(ChronoUnit.MICROS);
+        if (startedAt.isAfter(now)) throw new BadRequestException("El inicio de parada no puede estar en el futuro");
+        var previous = downtimes.findFirstByMachineIdAndEndedAtIsNotNullOrderByEndedAtDesc(machine.getId());
+        if (previous.isPresent() && startedAt.isBefore(previous.get().getEndedAt())) {
+            throw new ConflictException("El inicio se solapa con una parada anterior");
+        }
+        String note = request.note() == null || request.note().isBlank() ? null : request.note().trim();
+        var saved = downtimes.saveAndFlush(MachineDowntime.start(machine.getId(), actor, startedAt, now, note));
+        return DowntimeResponse.from(saved, machine.getUid());
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<DowntimeResponse> active(String uid, UUID actor, boolean admin) {
+        requireEnabled(actor);
+        Machine machine = machineService.get(uid, admin);
+        return downtimes.findByMachineIdAndEndedAtIsNull(machine.getId())
+                .map(d -> DowntimeResponse.from(d, machine.getUid()));
+    }
+
+    private void requireEnabled(UUID actor) {
+        if (users.findById(actor).filter(User::isEnabled).isEmpty()) {
+            throw new AccessDeniedException("Usuario deshabilitado");
+        }
+    }
+}
