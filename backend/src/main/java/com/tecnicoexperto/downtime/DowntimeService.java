@@ -98,6 +98,39 @@ public class DowntimeService {
                 .map(d -> DowntimeResponse.from(d, machine.getUid()));
     }
 
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<DowntimeHistoryResponse> history(String uid, UUID actor,
+            java.time.LocalDate from, java.time.LocalDate to, int page, int size) {
+        if (users.findById(actor).filter(u -> u.isEnabled() && u.getRole() == com.tecnicoexperto.user.Role.ADMIN).isEmpty()) {
+            throw new AccessDeniedException("Administrador no autorizado");
+        }
+        Machine machine = machineService.get(uid, true);
+        if ((from != null && (from.getYear() < 1 || from.getYear() > 9999))
+                || (to != null && (to.getYear() < 1 || to.getYear() > 9999))
+                || (from != null && to != null && from.isAfter(to))) {
+            throw new BadRequestException("Intervalo de fechas no válido");
+        }
+        var zone = java.time.ZoneId.of("Europe/Madrid");
+        Instant lower = (from == null ? java.time.LocalDate.of(1, 1, 1) : from).atStartOfDay(zone).toInstant();
+        Instant upper = (to == null ? java.time.LocalDate.of(9999, 12, 31) : to).plusDays(1).atStartOfDay(zone).toInstant();
+        var pageable = org.springframework.data.domain.PageRequest.of(Math.max(0, page), Math.min(50, Math.max(1, size)),
+                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "startedAt", "id"));
+        var result = downtimes.findByMachineIdAndStartedAtGreaterThanEqualAndStartedAtLessThan(machine.getId(), lower, upper, pageable);
+        var actorIds = new java.util.HashSet<UUID>();
+        for (MachineDowntime row : result) {
+            actorIds.add(row.getStartedBy());
+            if (row.getEndedBy() != null) actorIds.add(row.getEndedBy());
+        }
+        var names = new java.util.HashMap<UUID, String>();
+        users.findAllById(actorIds).forEach(u -> names.put(u.getId(), u.getDisplayName()));
+        Instant now = Instant.now();
+        return result.map(row -> new DowntimeHistoryResponse(
+                DowntimeResponse.from(row, machine.getUid()),
+                names.get(row.getStartedBy()), row.getEndedBy() == null ? null : names.get(row.getEndedBy()),
+                Math.max(0, java.time.Duration.between(row.getStartedAt(), row.getEndedAt() == null ? now : row.getEndedAt()).getSeconds()),
+                jdbc.queryForList("SELECT incident_id FROM downtime_incidents WHERE downtime_id = ? ORDER BY linked_at, incident_id", UUID.class, row.getId())));
+    }
+
     private void requireEnabled(UUID actor) {
         if (users.findById(actor).filter(User::isEnabled).isEmpty()) {
             throw new AccessDeniedException("Usuario deshabilitado");
