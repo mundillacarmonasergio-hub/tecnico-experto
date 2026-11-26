@@ -24,7 +24,7 @@ public class AuthController {
         // getRemoteAddr es la IP real de la conexión. Detrás de un proxy habrá que
         // configurar forward-headers-strategy (paso 12); hasta entonces no se
         // fía de X-Forwarded-For, que cualquiera puede falsear
-        return LoginResponse.from(auth.login(request.username(), request.password(), http.getRemoteAddr()));
+        return LoginResponse.from(auth.login(request.username(), request.password(), http.getRemoteAddr(), request.otp()));
     }
 
     @PostMapping("/refresh")

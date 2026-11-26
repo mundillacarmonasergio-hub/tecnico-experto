@@ -89,9 +89,9 @@ async function sessionFrom(response: Response): Promise<Session> {
   return data
 }
 
-export async function login(username: string, password: string): Promise<Session> {
+export async function login(username: string, password: string, otp?: string): Promise<Session> {
   return withCookieLock(async () =>
-    sessionFrom(await postWithCsrf('/login', { username, password })),
+    sessionFrom(await postWithCsrf('/login', { username, password, ...(otp ? { otp } : {}) })),
   )
 }
 

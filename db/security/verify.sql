@@ -35,6 +35,11 @@ BEGIN
         OR has_table_privilege(a,'public.security_audit_events','DELETE,TRUNCATE')
         OR has_any_column_privilege('tecnico_ai','public.security_audit_events','SELECT,INSERT,UPDATE')
         OR has_any_column_privilege('tecnico_etl','public.security_audit_events','SELECT,INSERT,UPDATE')
+        OR has_any_column_privilege('tecnico_ai','public.admin_mfa','SELECT,INSERT,UPDATE')
+        OR has_any_column_privilege('tecnico_etl','public.admin_mfa','SELECT,INSERT,UPDATE')
+        OR has_column_privilege(a,'public.admin_mfa','encrypted_secret','UPDATE')
+        OR has_table_privilege(a,'public.admin_mfa','INSERT,DELETE,TRUNCATE')
+        OR NOT has_column_privilege(a,'public.admin_mfa','last_used_step','UPDATE')
     THEN RAISE EXCEPTION 'Service privilege check failed'; END IF;
 END $$;
 SET ROLE tecnico_ai;

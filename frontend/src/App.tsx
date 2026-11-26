@@ -46,6 +46,7 @@ function Login({
   const location = useLocation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [otp, setOtp] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -55,7 +56,7 @@ function Login({
     setError('')
 
     try {
-      const next = await login(username, password)
+      const next = await login(username, password, otp || undefined)
       onAuthenticated(next)
       const from = (location.state as { from?: unknown } | null)?.from
       const destination = typeof from === 'string' && (/^\/machines\/[A-Za-z0-9_-]{1,64}$/.test(from) || /^\/admin\/machines\/[A-Za-z0-9_-]{1,64}\/qr$/.test(from) || from === '/scan' || from === '/admin')
@@ -65,6 +66,7 @@ function Login({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión.')
     } finally {
+      setOtp('')
       setLoading(false)
     }
   }
@@ -101,6 +103,16 @@ function Login({
           required
         />
 
+        <label htmlFor="otp">Código de seguridad (administradores)</label>
+        <input
+          id="otp"
+          value={otp}
+          onChange={(event) => setOtp(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          placeholder="6 dígitos, si tienes doble factor"
+        />
         {error && <p role="alert" className="error">{error}</p>}
         <button type="submit" disabled={loading}>
           {loading ? 'Accediendo...' : 'Iniciar sesión'}

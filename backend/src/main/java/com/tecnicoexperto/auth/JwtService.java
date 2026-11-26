@@ -35,16 +35,19 @@ public class JwtService {
         this.clock = clock;
     }
 
-    public IssuedToken issue(User user) {
+    public IssuedToken issue(User user) { return issue(user, null); }
+
+    public IssuedToken issue(User user, UUID mfaVersion) {
         Instant now = clock.instant();
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder builder = JwtClaimsSet.builder()
                 .issuer(properties.issuer())
                 .issuedAt(now)
                 .expiresAt(now.plus(properties.accessTtl()))
                 .subject(user.getId().toString())
                 .id(UUID.randomUUID().toString())
-                .claim("role", user.getRole().name())
-                .build();
+                .claim("role", user.getRole().name());
+        if (mfaVersion != null) builder.claim("mfa_version", mfaVersion.toString());
+        JwtClaimsSet claims = builder.build();
 
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         String token = encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

@@ -37,6 +37,9 @@ public class RefreshToken {
     @Column(name = "session_expires_at", nullable = false, updatable = false, columnDefinition = "timestamptz")
     private Instant sessionExpiresAt;
 
+    @Column(name = "mfa_version", updatable = false)
+    private UUID mfaVersion;
+
     @Column(name = "used_at", columnDefinition = "timestamptz")
     private Instant usedAt;
 
@@ -48,7 +51,7 @@ public class RefreshToken {
     }
 
     static RefreshToken issue(UUID userId, UUID familyId, String tokenHash,
-                              Instant issuedAt, Instant expiresAt, Instant sessionExpiresAt) {
+                              Instant issuedAt, Instant expiresAt, Instant sessionExpiresAt, UUID mfaVersion) {
         RefreshToken token = new RefreshToken();
         token.userId = userId;
         token.familyId = familyId;
@@ -56,8 +59,11 @@ public class RefreshToken {
         token.issuedAt = issuedAt;
         token.expiresAt = expiresAt;
         token.sessionExpiresAt = sessionExpiresAt;
+        token.mfaVersion = mfaVersion;
         return token;
     }
+
+    public UUID getMfaVersion() { return mfaVersion; }
 
     public UUID getId() {
         return id;

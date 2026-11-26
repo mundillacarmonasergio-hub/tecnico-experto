@@ -23,21 +23,27 @@ public class AuthService {
     private final JwtService jwt;
     private final RefreshTokenService refreshTokens;
     private final LoginThrottle throttle;
+    private final AdminMfaService mfa;
 
     // hash de mentira para gastar el mismo tiempo cuando el usuario no existe
     private final String dummyHash;
 
     AuthService(UserService users, PasswordEncoder encoder, JwtService jwt,
-                RefreshTokenService refreshTokens, LoginThrottle throttle) {
+                RefreshTokenService refreshTokens, LoginThrottle throttle, AdminMfaService mfa) {
         this.users = users;
         this.encoder = encoder;
         this.jwt = jwt;
         this.refreshTokens = refreshTokens;
         this.throttle = throttle;
+        this.mfa = mfa;
         this.dummyHash = encoder.encode(UUID.randomUUID().toString());
     }
 
     public AuthTokens login(String username, String password, String ip) {
+        return login(username, password, ip, null);
+    }
+
+    public AuthTokens login(String username, String password, String ip, String otp) {
         // antes de tocar la contraseña: si está bloqueado, ni se mira
         Optional<java.time.Duration> blocked = throttle.blockedFor(username, ip);
         if (blocked.isPresent()) {
@@ -58,12 +64,20 @@ public class AuthService {
             throw new AuthenticationFailedException();
         }
 
-        throttle.recordSuccess(username);
         User user = found.get();
+        UUID proof;
+        try {
+            proof = mfa.verifyLogin(user, otp);
+        } catch (AuthenticationFailedException ex) {
+            throttle.recordFailure(username, ip);
+            log.warn("login MFA fallido");
+            throw ex;
+        }
+        throttle.recordSuccess(username);
         log.info("login correcto, usuario={}", user.getId());
 
-        JwtService.IssuedToken access = jwt.issue(user);
-        String refresh = refreshTokens.startSession(user.getId());
+        JwtService.IssuedToken access = jwt.issue(user, proof);
+        String refresh = refreshTokens.startSession(user.getId(), proof);
         com.tecnicoexperto.audit.AuditContext.identify(user.getId());
         return new AuthTokens(access.value(), access.expiresInSeconds(), refresh);
     }
@@ -71,13 +85,15 @@ public class AuthService {
     public AuthTokens refresh(String presentedRefreshToken) {
         Optional<RefreshTokenService.Rotation> rotation = refreshTokens.rotate(
                 presentedRefreshToken,
-                userId -> users.findById(userId).filter(User::isEnabled).isPresent());
+                (userId, proof) -> users.findById(userId).filter(User::isEnabled)
+                        .filter(u -> mfa.accepts(u, proof)).isPresent());
         if (rotation.isEmpty()) {
             throw new AuthenticationFailedException();
         }
 
         User user = users.findById(rotation.get().userId()).orElseThrow(AuthenticationFailedException::new);
-        JwtService.IssuedToken access = jwt.issue(user);
+        if (!mfa.accepts(user, rotation.get().mfaVersion())) throw new AuthenticationFailedException();
+        JwtService.IssuedToken access = jwt.issue(user, rotation.get().mfaVersion());
         com.tecnicoexperto.audit.AuditContext.identify(user.getId());
         return new AuthTokens(access.value(), access.expiresInSeconds(), rotation.get().newToken());
     }

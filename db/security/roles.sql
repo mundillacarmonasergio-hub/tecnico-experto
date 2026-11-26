@@ -56,4 +56,5 @@ GRANT SELECT (id, machine_id, status, opened_at, closed_at) ON incidents TO tecn
 GRANT SELECT (incident_id, cause_id, repair_minutes, confirmed_at) ON incident_resolutions TO tecnico_etl;
 -- The backend can append audit events, never read or change them.
 GRANT INSERT ON security_audit_events TO :"app_user";
+GRANT SELECT (user_id, version, encrypted_secret, last_used_step), UPDATE (last_used_step) ON admin_mfa TO :"app_user";
 COMMIT;

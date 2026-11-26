@@ -12,6 +12,7 @@ import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.BiPredicate;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,7 +34,7 @@ public class RefreshTokenService {
     private static final Logger log = LoggerFactory.getLogger(RefreshTokenService.class);
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    public record Rotation(UUID userId, String newToken) {
+    public record Rotation(UUID userId, String newToken, UUID mfaVersion) {
 
         @Override
         public String toString() {
@@ -53,9 +54,12 @@ public class RefreshTokenService {
 
     /** Nueva sesión (login): devuelve el primer refresh token. */
     @Transactional
-    public String startSession(UUID userId) {
+    public String startSession(UUID userId) { return startSession(userId, null); }
+
+    @Transactional
+    public String startSession(UUID userId, UUID mfaVersion) {
         Instant now = clock.instant();
-        return issue(userId, UUID.randomUUID(), now.plus(properties.sessionMax()), now);
+        return issue(userId, UUID.randomUUID(), now.plus(properties.sessionMax()), now, mfaVersion);
     }
 
     /**
@@ -66,6 +70,11 @@ public class RefreshTokenService {
      */
     @Transactional
     public Optional<Rotation> rotate(String presented, Predicate<UUID> userActive) {
+        return rotate(presented, (id, proof) -> userActive.test(id) && proof == null);
+    }
+
+    @Transactional
+    public Optional<Rotation> rotate(String presented, BiPredicate<UUID, UUID> userActive) {
         Instant now = clock.instant();
         Optional<RefreshToken> found = tokens.findByTokenHash(hash(presented));
         if (found.isEmpty()) {
@@ -85,7 +94,7 @@ public class RefreshTokenService {
         if (!token.getExpiresAt().isAfter(now)) {
             return Optional.empty();
         }
-        if (!userActive.test(token.getUserId())) {
+        if (!userActive.test(token.getUserId(), token.getMfaVersion())) {
             tokens.revokeFamily(token.getFamilyId(), now);
             return Optional.empty();
         }
@@ -97,8 +106,8 @@ public class RefreshTokenService {
             return Optional.empty();
         }
 
-        String next = issue(token.getUserId(), token.getFamilyId(), token.getSessionExpiresAt(), now);
-        return Optional.of(new Rotation(token.getUserId(), next));
+        String next = issue(token.getUserId(), token.getFamilyId(), token.getSessionExpiresAt(), now, token.getMfaVersion());
+        return Optional.of(new Rotation(token.getUserId(), next, token.getMfaVersion()));
     }
 
     /** Logout: revoca la sesión a la que pertenece el token. Si no existe, no hace nada. */
@@ -125,7 +134,7 @@ public class RefreshTokenService {
         return tokens.deleteExpiredBefore(clock.instant().minus(Duration.ofDays(1)));
     }
 
-    private String issue(UUID userId, UUID familyId, Instant sessionExpiresAt, Instant now) {
+    private String issue(UUID userId, UUID familyId, Instant sessionExpiresAt, Instant now, UUID mfaVersion) {
         byte[] raw = new byte[32];
         RANDOM.nextBytes(raw);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
@@ -134,7 +143,7 @@ public class RefreshTokenService {
         if (expiresAt.isAfter(sessionExpiresAt)) {
             expiresAt = sessionExpiresAt;
         }
-        tokens.save(RefreshToken.issue(userId, familyId, hash(token), now, expiresAt, sessionExpiresAt));
+        tokens.save(RefreshToken.issue(userId, familyId, hash(token), now, expiresAt, sessionExpiresAt, mfaVersion));
         return token;
     }
 

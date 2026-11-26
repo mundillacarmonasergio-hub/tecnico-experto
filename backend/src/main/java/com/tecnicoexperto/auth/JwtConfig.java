@@ -38,7 +38,7 @@ class JwtConfig {
 
     @Bean
     JwtDecoder jwtDecoder(SecretKey jwtSecretKey, JwtProperties properties,
-            com.tecnicoexperto.user.UserRepository users) {
+            com.tecnicoexperto.user.UserRepository users, AdminMfaService mfa) {
         // solo HS256: un token con otro algoritmo (o "none") se rechaza
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSecretKey)
                 .macAlgorithm(MacAlgorithm.HS256)
@@ -51,7 +51,8 @@ class JwtConfig {
             try {
                 var id = java.util.UUID.fromString(token.getSubject());
                 if (users.findById(id).filter(u -> u.isEnabled()
-                        && u.getRole().name().equals(token.getClaimAsString("role"))).isPresent()) {
+                        && u.getRole().name().equals(token.getClaimAsString("role"))
+                        && mfa.acceptsClaim(u, token.getClaimAsString("mfa_version"))).isPresent()) {
                     return org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.success();
                 }
             } catch (IllegalArgumentException | NullPointerException ignored) {

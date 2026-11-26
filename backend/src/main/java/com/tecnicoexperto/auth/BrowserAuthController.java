@@ -51,7 +51,7 @@ public class BrowserAuthController {
     public ResponseEntity<BrowserSessionResponse> login(
             @Valid @RequestBody LoginRequest request, HttpServletRequest http) {
         AuthTokens tokens = auth.login(
-                request.username(), request.password(), http.getRemoteAddr());
+                request.username(), request.password(), http.getRemoteAddr(), request.otp());
         return withCookie(tokens);
     }
 
