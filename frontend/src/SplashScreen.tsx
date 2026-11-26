@@ -5,6 +5,7 @@ import './SplashScreen.css'
 export function SplashScreen({ onFinish }: { onFinish: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [brand, setBrand] = useState(false)
+  const [fading, setFading] = useState(false)
   useEffect(() => {
     const el = canvas.current
     const ctx = el?.getContext('2d')
@@ -12,7 +13,10 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     let width = 1, height = 1, cols = 1, rows = 1, cw = 1, ch = 1
     let frame = 0, previous = 0, elapsed = 0, last = -100
-    let revealed = false
+    let revealed = false, leaving = false
+    // Dibujar los caracteres una sola vez en una textura auxiliar.
+    const atlas = document.createElement('canvas')
+    let glyphWidth = 1, glyphHeight = 1
     function resize() {
       if (!el || !ctx) return
       const rect = el.getBoundingClientRect()
@@ -25,36 +29,58 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
       ctx.textBaseline = 'middle'
       cw = ctx.measureText('M').width; ch = cw / .56
       cols = Math.max(1, Math.floor(width / cw)); rows = Math.max(1, Math.floor(height / ch))
+      glyphWidth = Math.ceil(cw * dpr)
+      glyphHeight = Math.ceil(ch * dpr)
+      atlas.width = glyphWidth * GLYPHS.length
+      atlas.height = glyphHeight
+      const glyph = atlas.getContext('2d')
+      if (glyph) {
+        glyph.font = font * dpr + 'px ui-monospace, Menlo, Consolas, monospace'
+        glyph.textBaseline = 'middle'
+        for (let i = 1; i < GLYPHS.length; i++) {
+          glyph.fillStyle = COLORS[i]
+          glyph.fillText(GLYPHS[i], i * glyphWidth, glyphHeight / 2)
+        }
+      }
     }
     function paint(ms: number) {
       if (!ctx) return
       ctx.clearRect(0, 0, width, height)
       for (const p of makeAsciiFrame(ms, cols, rows, reduced)) {
         ctx.globalAlpha = p.alpha
-        ctx.fillStyle = COLORS[p.level]
-        ctx.fillText(GLYPHS[p.level], p.col * cw, (p.row + .5) * ch)
+        ctx.drawImage(atlas, p.level * glyphWidth, 0, glyphWidth, glyphHeight,
+          p.col * cw, p.row * ch, cw, ch)
       }
       ctx.globalAlpha = 1
     }
     function draw(now: number) {
-      if (previous && !document.hidden) elapsed += Math.min(50, now - previous)
+      if (previous && !document.hidden) elapsed += Math.min(100, Math.max(0, now - previous))
       previous = now
-      if (elapsed - last >= 33) { paint(elapsed); last = elapsed }
-      if (!revealed && elapsed >= DISSOLVE_END - 300) { revealed = true; setBrand(true) }
-      if (elapsed >= DURATION + 900) { onFinish(); return }
+      if (elapsed - last >= 1000 / 30 - 2) { paint(elapsed); last = elapsed }
+      if (!revealed && elapsed >= DISSOLVE_END - 450) { revealed = true; setBrand(true) }
+      if (!leaving && elapsed >= DURATION - 450) { leaving = true; setFading(true) }
+      if (elapsed >= DURATION) { onFinish(); return }
       frame = window.requestAnimationFrame(draw)
     }
     resize()
     paint(0)
     frame = window.requestAnimationFrame(draw)
     const onResize = () => { resize(); paint(elapsed) }
+    const onVisibility = () => { previous = 0 }
     window.addEventListener('resize', onResize)
-    return () => { window.cancelAnimationFrame(frame); window.removeEventListener('resize', onResize) }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => { window.cancelAnimationFrame(frame); window.removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', onVisibility) }
   }, [onFinish])
-  return <main className="splash-screen" aria-label="Bienvenida a Técnico Experto">
+  return <main className={'splash-screen' + (fading ? ' splash-screen-leaving' : '')} aria-label="Bienvenida a Técnico Experto">
     <canvas ref={canvas} className="splash-bloom" aria-hidden="true" />
     <div className={'splash-brand' + (brand ? ' splash-brand-visible' : '')}>
-      <h1>Técnico Experto</h1><p>Asistencia industrial inteligente</p>
+      <h1 aria-label="Técnico Experto">
+        {['Técnico', 'Experto'].map((word, w) => <span key={word} className="splash-word" aria-hidden="true">
+          {Array.from(word).map((letter, i) => <span key={i} className="splash-letter"
+            style={{ animationDelay: ((w === 0 ? i : i + 7) * 55) + 'ms' }}>{letter}</span>)}
+        </span>)}
+      </h1>
+      <p>Asistencia industrial inteligente</p>
     </div>
     <div className="splash-controls">
       <button type="button" className="splash-skip" onClick={onFinish}>Omitir introducción</button>
