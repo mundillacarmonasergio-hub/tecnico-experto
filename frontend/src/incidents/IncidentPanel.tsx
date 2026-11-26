@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { incidentRequest, type Incident, type IncidentMessage, type Page, type Participant } from './api'
 import './IncidentPanel.css'
 
@@ -16,7 +16,9 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
   const [open, setOpen] = useState<Incident[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [symptom, setSymptom] = useState('')
-  const [productionStopped, setProductionStopped] = useState<boolean | null>(null)
+  const productionDialog = useRef<HTMLDialogElement>(null)
+  const creating = useRef(false)
+  const [createError, setCreateError] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -44,17 +46,25 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
     return () => { cancelled = true }
   }, [request, base, active, revision])
 
-  async function create(event: FormEvent<HTMLFormElement>) {
+  function askProduction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || !symptom.trim() || productionStopped === null) return
-    setBusy(true); setError('')
+    if (busy || !active || !symptom.trim()) return
+    setCreateError(''); setError('')
+    if (!productionDialog.current?.open) productionDialog.current?.showModal()
+  }
+
+  async function create(productionStopped: boolean) {
+    if (creating.current || busy || !active || !symptom.trim()) return
+    creating.current = true
+    setBusy(true); setCreateError('')
     try {
       const item = await request<Incident>(base, 'POST', { symptomText: symptom.trim(), productionStopped })
       setHistory(previous => [item, ...previous.filter(i => i.id !== item.id)])
-      setSymptom(''); setProductionStopped(null); setSelected(item.id); setRevision(v => v + 1)
+      productionDialog.current?.close()
+      setSymptom(''); setSelected(item.id); setRevision(v => v + 1)
       window.dispatchEvent(new Event('machine-downtime-changed'))
-    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo crear la incidencia') }
-    finally { setBusy(false) }
+    } catch (e) { setCreateError(e instanceof Error ? e.message : 'No se pudo crear la incidencia') }
+    finally { creating.current = false; setBusy(false) }
   }
 
   async function join(id: string) {
@@ -102,17 +112,24 @@ export function IncidentPanel({ uid, accessToken, onRefresh, active }: Props) {
       <p className="incident-list-intro">Si la avería ya está registrada, incorpórate en lugar de crear otra.</p>
       {open.length === 0 && <p>No hay incidencias activas en el listado.</p>}
       <div className="incident-list">{open.map(i => renderIncident(i, history.some(h => h.id === i.id)))}</div>
-      <form className="incident-form" onSubmit={event => void create(event)}>
+      <form className="incident-form" onSubmit={askProduction}>
         <label htmlFor="incident-symptom">Describir una avería diferente</label>
         <textarea id="incident-symptom" rows={3} maxLength={2000} required value={symptom}
           onChange={event => setSymptom(event.target.value)} />
-        <fieldset className="incident-production-question" disabled={busy}>
-          <legend>¿La máquina ha dejado de producir por esta avería?</legend>
-          <label><input type="radio" name="production-stopped" required checked={productionStopped === true} onChange={() => setProductionStopped(true)} /> Sí, está parada</label>
-          <label><input type="radio" name="production-stopped" required checked={productionStopped === false} onChange={() => setProductionStopped(false)} /> No, no ha provocado una parada</label>
-        </fieldset>
-        <button className="incident-btn incident-btn--primary" type="submit" disabled={busy || productionStopped === null}>Registrar nueva incidencia</button>
+        <button className="incident-btn incident-btn--primary" type="submit" disabled={busy}>Registrar nueva incidencia</button>
       </form>
+      <dialog ref={productionDialog} className="incident-production-dialog" aria-labelledby="incident-production-dialog-title"
+        onCancel={event => { if (creating.current) event.preventDefault() }}>
+        <h2 id="incident-production-dialog-title">¿La máquina ha dejado de producir por esta avería?</h2>
+        <p>Confirma el estado de producción para registrar la incidencia.</p>
+        {createError && <p role="alert" className="incident-error">{createError}</p>}
+        <div className="incident-production-dialog-actions">
+          <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={() => void create(true)}>Sí, está parada</button>
+          <button className="incident-btn incident-btn--primary" type="button" disabled={busy} onClick={() => void create(false)}>No, sigue produciendo</button>
+          <button className="incident-btn incident-production-dialog-cancel" type="button" disabled={busy} onClick={() => productionDialog.current?.close()}>Cancelar</button>
+        </div>
+        {busy && <p role="status">Registrando incidencia...</p>}
+      </dialog>
     </>}
     <h3>Otras incidencias visibles</h3>
     <div className="incident-list">{visibleHistory.map(i => renderIncident(i, true))}</div>
