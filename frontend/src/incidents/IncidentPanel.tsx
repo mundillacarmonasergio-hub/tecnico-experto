@@ -492,6 +492,5 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
       </form>}
     </div>}
     </div>
-    <p className="incident-note">Las respuestas simuladas no son instrucciones técnicas.</p>
   </div>
 }
