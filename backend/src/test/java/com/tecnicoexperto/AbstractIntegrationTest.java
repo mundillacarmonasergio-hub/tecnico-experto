@@ -65,6 +65,8 @@ public abstract class AbstractIntegrationTest {
         // sube para que unos tests no bloqueen a otros. El límite por IP se prueba
         // aparte, en LoginThrottleTest
         registry.add("app.login.max-failures-per-ip", () -> "1000");
+        registry.add("app.rate-limit.auth-per-minute", () -> "10000");
+        registry.add("app.rate-limit.api-per-minute", () -> "10000");
     }
 
     @Value("${local.server.port}")
