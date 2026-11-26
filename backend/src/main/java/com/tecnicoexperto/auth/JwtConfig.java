@@ -37,14 +37,29 @@ class JwtConfig {
     }
 
     @Bean
-    JwtDecoder jwtDecoder(SecretKey jwtSecretKey, JwtProperties properties) {
+    JwtDecoder jwtDecoder(SecretKey jwtSecretKey, JwtProperties properties,
+            com.tecnicoexperto.user.UserRepository users) {
         // solo HS256: un token con otro algoritmo (o "none") se rechaza
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSecretKey)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
         // comprueba caducidad y que el emisor sea el nuestro
         OAuth2TokenValidator<Jwt> validator = JwtValidators.createDefaultWithIssuer(properties.issuer());
-        decoder.setJwtValidator(validator);
+        decoder.setJwtValidator(token -> {
+            var standard = validator.validate(token);
+            if (standard.hasErrors()) return standard;
+            try {
+                var id = java.util.UUID.fromString(token.getSubject());
+                if (users.findById(id).filter(u -> u.isEnabled()
+                        && u.getRole().name().equals(token.getClaimAsString("role"))).isPresent()) {
+                    return org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.success();
+                }
+            } catch (IllegalArgumentException | NullPointerException ignored) {
+                // Invalid subject: fail closed.
+            }
+            return org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.failure(
+                    new org.springframework.security.oauth2.core.OAuth2Error("invalid_token", "Invalid account", null));
+        });
         return decoder;
     }
 }
