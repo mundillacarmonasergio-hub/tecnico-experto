@@ -81,12 +81,13 @@ export function MachinePage({ accessToken, onRefresh, onLogout, loggingOut, logo
       {visibleView.kind === 'ready' && (
         <article className="machine-card" aria-labelledby="machine-title">
           <div className="machine-heading">
-            <div>
-              <p className="machine-eyebrow">Ficha técnica · {visibleView.machine.uid}</p>
-              <h1 id="machine-title">{visibleView.machine.name}</h1>
+            <div className="machine-title-group">
+              <div className="workspace-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 8h10M7 12h4M7 16h2M15 13l2 3 2-3"/></svg></div>
+              <div><p className="machine-eyebrow">FICHA TÉCNICA · {visibleView.machine.uid}</p>
+              <h1 id="machine-title">{visibleView.machine.name}</h1></div>
             </div>
             <span className={visibleView.machine.active ? 'machine-status-active' : 'machine-status-inactive'}>
-              {visibleView.machine.active ? 'Activa' : 'Inactiva'}
+              {visibleView.machine.active ? 'Ficha activa' : 'Ficha inactiva'}
             </span>
           </div>
 
