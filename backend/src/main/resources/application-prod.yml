@@ -8,7 +8,13 @@ logging:
 
 server:
   address: 127.0.0.1
-  forward-headers-strategy: none
+  # Solo Nginx local llega al backend; sobrescribe las cabeceras de cliente.
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: '127\.0\.0\.1|::1|0:0:0:0:0:0:0:1'
+      remote-ip-header: x-forwarded-for
+      protocol-header: x-forwarded-proto
   max-http-request-header-size: 16KB
 
 spring:
