@@ -141,6 +141,9 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
   const [downtimeError, setDowntimeError] = useState('')
   const [participants, setParticipants] = useState<Participant[]>([])
   const [messages, setMessages] = useState<IncidentMessage[]>([])
+  const messageViewport = useRef<HTMLDivElement>(null)
+  const followMessages = useRef(true)
+  const sending = useRef(false)
   const [status, setStatus] = useState(incident.status)
   const [production, setProduction] = useState(incident.productionConfirmedAt)
   const [productionNote, setProductionNote] = useState(incident.productionConfirmationNote)
@@ -177,6 +180,12 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
     return () => { cancelled = true }
   }, [base, request, revision, reload])
 
+  const latestMessageId = messages.at(-1)?.id
+  useEffect(() => {
+    const viewport = messageViewport.current
+    if (viewport && followMessages.current) viewport.scrollTop = viewport.scrollHeight
+  }, [latestMessageId, messages.length])
+
   const own = participants.find(p => p.own)
   const canAct = ready && machineActive && status !== 'CERRADA'
   const canRegisterDowntime = canAct && Boolean(own || privileged) && (!downtime || downtime.endedAt !== null)
@@ -209,13 +218,14 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
     finally { registering.current = false; setBusy(false) }
   }
   async function action(path: string, body: object = {}, sent = false) {
-    if (busy) return
+    if (busy || sending.current) return
+    if (sent) sending.current = true
     setBusy(true); setError('')
     try {
       await request(base + path, 'POST', body)
-      if (sent) setMessageText('')
+      if (sent) { followMessages.current = true; setMessageText('') }
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar la acción') }
-    finally { setReady(false); setReload(v => v + 1); setBusy(false) }
+    finally { sending.current = false; setReady(false); setReload(v => v + 1); setBusy(false) }
   }
   const canConfirm = ready && machineActive && !production && (
     (status !== 'CERRADA' && (own || privileged)) ||
@@ -258,24 +268,59 @@ function IncidentConversation({ incident, request, machineActive, revision, acto
         <button className="incident-btn incident-btn--leave" type="button" disabled={busy} onClick={() => void action('/participants/' + own.id + '/leave')}>Finalizar mi participación</button>
       </>}
     </div>}
-    {more && <p className="incident-note">Mostrando la última página de mensajes.</p>}
-    <h4 className="incident-messages-title">Mensajes de la incidencia</h4>
-    <ol className="incident-messages">{messages.map(m => {
-      const isOwn = m.role === 'USER' && actorId !== null && m.authorId === actorId
-      const label = m.role === 'USER' ? (isOwn ? 'Tú · ' + (m.authorDisplayName ?? 'Usuario') : m.authorDisplayName ?? 'Autor desconocido')
-        : m.role === 'ASSISTANT' ? 'Asistente (simulación)' : 'Sistema'
-      return <li key={m.id} className={isOwn ? 'incident-message-own' : m.role === 'USER' ? (m.authorId ? 'incident-message-other' : 'incident-message-unknown') : 'incident-message-system'}>
-        <strong>{label}</strong>
-        <small> · {new Date(m.createdAt).toLocaleString('es-ES')}</small><p>{m.content}</p>
-      </li>
-    })}</ol>
-    {messages.length === 0 && <p>Aún no hay mensajes.</p>}
-    {canAct && own ? <form className="incident-form" onSubmit={send}>
-      <label htmlFor="incident-message">Nuevo mensaje</label>
-      <textarea id="incident-message" rows={3} maxLength={8000} required value={messageText}
-        onChange={event => setMessageText(event.target.value)} />
-      <button className="incident-btn incident-btn--primary" type="submit" disabled={busy}>Enviar mensaje</button>
-    </form> : <p>Modo lectura. Para escribir necesitas una participación activa en una incidencia abierta.</p>}
+    <section className="incident-messenger" aria-labelledby="incident-messenger-title">
+      <header className="incident-messenger-header">
+        <div className="incident-messenger-avatar" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l1.5-3.8A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01" strokeWidth="2.5"/></svg>
+        </div>
+        <div className="incident-messenger-heading">
+          <h4 id="incident-messenger-title">Chat de la incidencia</h4>
+          <p>{participants.length} {participants.length === 1 ? 'participante activo' : 'participantes activos'}</p>
+        </div>
+        <button className="incident-messenger-refresh" type="button" aria-label="Actualizar mensajes" title="Actualizar mensajes"
+          disabled={busy} onClick={() => { setError(''); setReload(v => v + 1) }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 12-3l2.5 6M4 12l2.5 6a7 7 0 0 0 12-3"/></svg>
+        </button>
+      </header>
+      <div className="incident-message-viewport" ref={messageViewport} role="log" aria-label="Mensajes de la incidencia"
+        onScroll={event => { const v = event.currentTarget; followMessages.current = v.scrollHeight - v.scrollTop - v.clientHeight < 80 }}>
+        {more && <p className="incident-messenger-info">Mostrando los mensajes más recientes.</p>}
+        {messages.length === 0 ? <div className="incident-messenger-empty">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M40 23a16 16 0 0 1-16 16H9l3-8A16 16 0 1 1 40 23Z"/><path d="M16 23h.01M24 23h.01M32 23h.01" strokeWidth="3"/></svg>
+          <strong>{ready ? 'Aún no hay mensajes' : 'Cargando conversación…'}</strong>
+          {ready && <p>Comparte tus observaciones y avances con el equipo.</p>}
+        </div> : <ol className="incident-messages">{messages.map((m, index) => {
+          const isOwn = m.role === 'USER' && actorId !== null && m.authorId === actorId
+          const label = m.role === 'USER' ? (isOwn ? 'Tú' : m.authorDisplayName ?? 'Autor desconocido')
+            : m.role === 'ASSISTANT' ? 'Asistente (simulación)' : 'Sistema'
+          const date = new Date(m.createdAt)
+          const day = date.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
+          const previousDay = index > 0 ? new Date(messages[index - 1].createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : null
+          return <li key={m.id} className="incident-message-row">
+            {day !== previousDay && <div className="incident-message-day"><span>{day}</span></div>}
+            <div className={'incident-bubble ' + (isOwn ? 'incident-message-own' : m.role === 'USER' ? (m.authorId ? 'incident-message-other' : 'incident-message-unknown') : m.role === 'ASSISTANT' ? 'incident-message-assistant' : 'incident-message-system')}>
+              <strong>{label}</strong>
+              <p>{m.content}</p>
+              <time dateTime={m.createdAt} title={date.toLocaleString('es-ES')}>{date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</time>
+            </div>
+          </li>
+        })}</ol>}
+      </div>
+      {machineActive && status !== 'CERRADA' && own ? <form className="incident-messenger-composer" onSubmit={send}>
+        <textarea aria-label="Nuevo mensaje" placeholder="Escribe un mensaje…" rows={1} maxLength={8000} required value={messageText}
+          onChange={event => setMessageText(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              if (canAct && !busy && messageText.trim()) void action('/messages', { content: messageText.trim() }, true)
+            }
+          }} />
+        <button className="incident-messenger-send" type="submit" aria-label="Enviar mensaje" title="Enviar mensaje"
+          disabled={busy || !ready || !messageText.trim()}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M22 2 11 13"/></svg>
+        </button>
+      </form> : <div className="incident-messenger-readonly">Modo lectura · Incorpórate a una incidencia abierta para escribir.</div>}
+    </section>
     <div className="incident-chat-controls">
     <div className="incident-downtime">
       <h4>Parada de producción</h4>
