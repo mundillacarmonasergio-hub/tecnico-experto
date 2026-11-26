@@ -64,9 +64,9 @@ function flowerFrame(ms,cols,rows,reduced=false){
  const opening=ease((t-2050)/3300);
  const scale=Math.min(cols*.37,rows*.64)*(.035+.965*grow);
  // La rotación nunca se detiene al terminar la apertura.
- const rotation=.12+t*(reduced?.00020:.00035);
+ const rotation=.12+t*(reduced ? .00020 : .00035);
  // Vista lateral al inicio, que se eleva gradualmente al abrirse.
- const tilt=(1-opening)*(reduced?1.08:1.20)+opening*(reduced?.28:.28+.045*Math.sin(t*.0011));
+ const tilt=(1-opening)*(reduced?1.08:1.20)+opening*(reduced ? .28 : .28+.045*Math.sin(t*.0011));
  const c=Math.cos(rotation),s=Math.sin(rotation),ct=Math.cos(tilt),st=Math.sin(tilt);
  const unfold=[0,1,2,3].map(k=>ease((t-2050-k*260)/2450));
  const aspect=.56;
@@ -83,8 +83,8 @@ function flowerFrame(ms,cols,rows,reduced=false){
   const py=(rows-1)/2+(y*ct-g.z*st)*scale*pr*aspect;
   const angle=(noise-.5)*1.35*q;
   return {q,px,py,cos:Math.cos(angle),sin:Math.sin(angle),
-   dx:cols*drift*(.60+.24*noise)*(reduced?.74:1),
-   dy:-rows*drift*(.46+.30*hash(id+821))*(reduced?.74:1),
+   dx:cols*drift*(.60+.24*noise)*(reduced ? .74 : 1),
+   dy:-rows*drift*(.46+.30*hash(id+821))*(reduced ? .74 : 1),
    alpha:1-ease((q-.40)/.60)};
  }):null;
  for(const p of surface){
@@ -158,7 +158,7 @@ function coreFrame(ms,cols,rows,reduced){
  const progress=clamp((ms-CORE_START)/(DISSOLVE_END-CORE_START));
  const scale=Math.min(cols*.37,rows*.64);
  const radius=scale*.21;
- const turn=.12+Math.min(ms,CORE_START)*(reduced?.00020:.00035);
+ const turn=.12+Math.min(ms,CORE_START)*(reduced ? .00020 : .00035);
  const c=Math.cos(turn),s=Math.sin(turn);
  const cells=[];
  const cx=(cols-1)/2,cy=(rows-1)/2-scale*.04;
@@ -187,7 +187,7 @@ function coreFrame(ms,cols,rows,reduced){
   const dx=col-cx,dy=(row-cy)/.56;
   const length=Math.hypot(dx,dy);
   const angle=(length>.1?Math.atan2(dy,dx):noise*Math.PI*2)+(hash(key+1543)-.5)*.65;
-  const travel=(1-Math.pow(1-progress,3)) * Math.min(cols,rows/.56)*(.18+.27*noise)*(reduced?.65:1);
+  const travel=(1-Math.pow(1-progress,3)) * Math.min(cols,rows/.56)*(.18+.27*noise)*(reduced ? .65 : 1);
   const glow=Math.sin(Math.PI*clamp(progress/.28));
   const brightness=Math.max(1,Math.min(9,Math.round(level+3*glow-3*ease(progress))));
   cells.push({col:col+Math.cos(angle)*travel,row:row+Math.sin(angle)*travel*.56,level:brightness,alpha,core:true});
