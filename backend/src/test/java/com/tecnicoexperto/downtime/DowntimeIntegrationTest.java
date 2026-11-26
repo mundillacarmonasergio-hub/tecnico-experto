@@ -89,4 +89,65 @@ class DowntimeIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM downtime_incidents d JOIN incidents i ON i.id = d.incident_id JOIN machines m ON m.id = d.machine_id WHERE m.uid = ? AND i.symptom_text = ?", Long.class, uid, "Aviso sin parada"))
                 .isZero();
     }
+    private String incidentId(String body) {
+        var matcher = java.util.regex.Pattern.compile("\"id\":\"([^\"]+)\"").matcher(body);
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
+    @Test
+    void registra_parada_desde_chat_y_la_finaliza_sin_cerrar_las_otras_incidencias() throws Exception {
+        String uid = machine(login(Role.ADMIN));
+        String worker = login(Role.OPERARIO);
+        String other = login(Role.OPERARIO);
+        String base = "/api/machines/" + uid;
+        String first = incidentId(postJson(base + "/incidents", "{\"symptomText\":\"Avería inicial\"}", worker).body());
+        String second = incidentId(postJson(base + "/incidents", "{\"symptomText\":\"Otra avería\"}", other).body());
+        String a = "/api/incidents/" + first;
+        String b = "/api/incidents/" + second;
+        assertThat(get(a + "/downtime", worker).statusCode()).isEqualTo(204);
+        assertThat(postJson(a + "/downtime", "{}", other).statusCode()).isEqualTo(404);
+        var opened = postJson(a + "/downtime", "{}", worker);
+        assertThat(opened.statusCode()).isEqualTo(200);
+        String stopId = incidentId(opened.body());
+        assertThat(postJson(a + "/downtime", "{}", worker).body()).contains(stopId);
+        assertThat(postJson(b + "/downtime", "{}", other).body()).contains(stopId);
+        assertThat(postJson(a + "/confirm-production", "{\"note\":\"Producción comprobada en prueba\"}", worker)
+                .statusCode()).isEqualTo(200);
+        assertThat(get(base + "/downtimes/active", worker).statusCode()).isEqualTo(204);
+        var stopped = downtimes.findById(UUID.fromString(stopId)).orElseThrow();
+        assertThat(stopped.getEndedAt()).isNotNull();
+        assertThat(stopped.getEndedAt()).isAfterOrEqualTo(stopped.getStartedAt());
+        assertThat(stopped.getEndNote()).isEqualTo("Producción comprobada en prueba");
+        assertThat(get(b + "/downtime", other).body()).contains(stopId);
+        assertThat(get(b, other).body()).contains("ABIERTA");
+
+        String third = incidentId(postJson(base + "/incidents", "{\"symptomText\":\"Nueva parada\"}", worker).body());
+        String c = "/api/incidents/" + third;
+        var next = postJson(c + "/downtime", "{}", worker);
+        assertThat(next.statusCode()).isEqualTo(200);
+        String nextId = incidentId(next.body());
+        assertThat(nextId).isNotEqualTo(stopId);
+        assertThat(postJson(b + "/confirm-production", "{\"note\":\"Avería anterior revisada\"}", other).statusCode()).isEqualTo(200);
+        assertThat(get(base + "/downtimes/active", worker).body()).contains(nextId);
+    }
+
+    @Test
+    void abandonar_incidencia_no_finaliza_la_parada_real() throws Exception {
+        String uid = machine(login(Role.ADMIN));
+        String worker = login(Role.OPERARIO);
+        String base = "/api/machines/" + uid;
+        String id = incidentId(postJson(base + "/incidents", "{\"symptomText\":\"Parada sin resolver\"}", worker).body());
+        String incident = "/api/incidents/" + id;
+        var opened = postJson(incident + "/downtime", "{}", worker);
+        assertThat(opened.statusCode()).isEqualTo(200);
+        String stopId = incidentId(opened.body());
+        String participation = incidentId(postJson(incident + "/participants/join", "{}", worker).body());
+        assertThat(postJson(incident + "/participants/" + participation + "/leave", "{}", worker).statusCode()).isEqualTo(200);
+        assertThat(get(incident, worker).body()).contains("CERRADA", "SIN_PARTICIPANTES");
+        assertThat(downtimes.findById(UUID.fromString(stopId)).orElseThrow().getEndedAt()).isNull();
+        assertThat(postJson(incident + "/confirm-production", "{\"note\":\"Producción verificada posteriormente\"}", worker)
+                .statusCode()).isEqualTo(200);
+        assertThat(downtimes.findById(UUID.fromString(stopId)).orElseThrow().getEndedAt()).isNotNull();
+    }
 }
