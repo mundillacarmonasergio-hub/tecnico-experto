@@ -78,6 +78,26 @@ public class IncidentService {
     }
 
     @Transactional(readOnly = true)
+    public Page<IncidentResponse> history(String uid, UUID userId, boolean privileged,
+            java.time.LocalDate from, java.time.LocalDate to, int page, int size) {
+        checkEnabled(userId);
+        Machine machine = machines.get(uid, privileged);
+        if ((from != null && (from.getYear() < 1 || from.getYear() > 9999))
+                || (to != null && (to.getYear() < 1 || to.getYear() > 9999))
+                || (from != null && to != null && from.isAfter(to))) {
+            throw new com.tecnicoexperto.common.error.BadRequestException("Intervalo de fechas no válido");
+        }
+        // Fechas de cierre en el calendario de Madrid; límite superior exclusivo.
+        var zone = java.time.ZoneId.of("Europe/Madrid");
+        Instant lower = (from == null ? java.time.LocalDate.of(1, 1, 1) : from).atStartOfDay(zone).toInstant();
+        Instant upper = (to == null ? java.time.LocalDate.of(9999, 12, 31) : to).plusDays(1).atStartOfDay(zone).toInstant();
+        var pageable = PageRequest.of(Math.max(0, page), Math.min(50, Math.max(1, size)),
+                Sort.by(Sort.Direction.DESC, "closedAt").and(Sort.by(Sort.Direction.DESC, "id")));
+        return incidents.findHistory(machine.getId(), IncidentStatus.CERRADA, lower, upper, privileged, userId, pageable)
+                .map(i -> IncidentResponse.from(i, machine.getUid()));
+    }
+
+    @Transactional(readOnly = true)
     public IncidentResponse detail(UUID id, UUID userId, boolean privileged) {
         Incident incident = authorized(id, userId, privileged);
         return IncidentResponse.from(incident, machineUid(incident.getMachineId(), privileged));
