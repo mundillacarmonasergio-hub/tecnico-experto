@@ -28,10 +28,12 @@ public class IncidentService {
     private final MachineRepository machineRepository;
     private final UserRepository users;
     private final Environment environment;
+    private final com.tecnicoexperto.downtime.DowntimeService downtimeService;
 
     IncidentService(IncidentRepository incidents, IncidentMessageRepository messages,
                     MachineService machines, MachineRepository machineRepository,
-                    UserRepository users, Environment environment, IncidentParticipantRepository participants) {
+                    UserRepository users, Environment environment, IncidentParticipantRepository participants,
+                    com.tecnicoexperto.downtime.DowntimeService downtimeService) {
         this.incidents = incidents;
         this.participants = participants;
         this.messages = messages;
@@ -39,16 +41,27 @@ public class IncidentService {
         this.machineRepository = machineRepository;
         this.users = users;
         this.environment = environment;
+        this.downtimeService = downtimeService;
     }
 
     @Transactional
     public IncidentResponse create(String uid, String symptom, UUID userId, boolean privileged) {
-        Machine machine = machines.get(uid, privileged);
-        if (!machine.isActive()) throw new ConflictException("No se pueden crear incidencias en máquinas inactivas");
+        return create(uid, symptom, userId, privileged, false);
+    }
+
+    @Transactional
+    public IncidentResponse create(String uid, String symptom, UUID userId, boolean privileged, boolean productionStopped) {
         checkEnabled(userId);
-        UUID machineId = machine.getId();
-        Incident incident = incidents.save(Incident.create(machineId, userId, symptom.trim()));
+        String normalized = uid.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!normalized.matches("^[A-Z0-9-]{3,32}$")) throw new NotFoundException("Máquina no encontrada");
+        // Adquirir el bloqueo antes de insertar cualquier FK hacia machines.
+        Machine machine = machineRepository.findByUidForUpdate(normalized)
+                .filter(m -> privileged || m.isActive())
+                .orElseThrow(() -> new NotFoundException("Máquina no encontrada"));
+        if (!machine.isActive()) throw new ConflictException("No se pueden crear incidencias en máquinas inactivas");
+        Incident incident = incidents.saveAndFlush(Incident.create(machine.getId(), userId, symptom.trim()));
         participants.save(IncidentParticipant.join(incident.getId(), userId, incident.getOpenedAt()));
+        if (productionStopped) downtimeService.linkNewIncident(machine, incident.getId(), userId, incident.getSymptomText());
         return IncidentResponse.from(incident, machine.getUid());
     }
 
