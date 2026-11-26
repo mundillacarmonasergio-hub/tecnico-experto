@@ -273,4 +273,17 @@ class RefreshIntegrationTest extends AbstractIntegrationTest {
         assertThat(viejoRestante).isZero();
         assertThat(recienteRestante).isEqualTo(1);
     }
+
+    @Test
+    void jwt_de_admin_desactivado_no_puede_modificar_maquinas() throws Exception {
+        String admin = adminToken();
+        String victim = newUser(Role.ADMIN);
+        String oldToken = tokenFrom(loginAs(victim, PASSWORD));
+        assertThat(get("/api/machines", oldToken).statusCode()).isEqualTo(200);
+        assertThat(postJson("/api/users/" + idOf(victim) + "/disable", "{}", admin).statusCode()).isEqualTo(204);
+        assertThat(get("/api/machines", oldToken).statusCode()).isEqualTo(401);
+        assertThat(postJson("/api/machines",
+                "{\"uid\":\"SECURITY-TEST\",\"name\":\"Prueba\",\"model\":\"M\",\"manufacturer\":\"Demo\"}",
+                oldToken).statusCode()).isEqualTo(401);
+    }
 }
