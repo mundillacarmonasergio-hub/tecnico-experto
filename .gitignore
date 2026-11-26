@@ -25,3 +25,18 @@ __pycache__/
 coverage/
 *.log
 *.zip
+
+# credenciales, certificados, dumps y documentos locales
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.dump
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.db
+*.bak
+*token-local*
