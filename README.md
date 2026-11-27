@@ -123,7 +123,7 @@ docker compose up -d postgres
 docker compose run --rm flyway
 ```
 
-Consulta [db/README.md](db/README.md) para detalles de base de datos y [analytics/README.md](analytics/README.md) para la parte analítica. Estos comandos inicializan la base de datos; no arrancan toda la aplicación.
+Consulta [db/README.md](db/README.md) para detalles de base de datos y [analytics/README.md](analytics/README.md) para la parte analítica. Estos comandos inicializan la base de datos; no arrancan toda la aplicación. Para actualizar una instalación existente y levantar todos los servicios, consultar [validación local del paso 12](docs/STEP-12-LOCAL-VALIDATION.md).
 
 ## Desarrollo y seguridad
 

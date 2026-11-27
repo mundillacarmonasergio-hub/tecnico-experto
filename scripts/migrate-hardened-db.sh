@@ -39,11 +39,20 @@ docker volume create "$HARDENED_DB_VOLUME" >/dev/null
 "${stage[@]}" exec -T postgres sh -ec 'pg_restore --clean --if-exists --exit-on-error --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$dump"
 counts "${stage[@]}" > "$backup/restored-counts.txt"
 diff -u "$backup/source-counts.txt" "$backup/restored-counts.txt"
+# Compare counts before upgrading only the restored copy.
+"${stage[@]}" run --rm flyway migrate
 "${stage[@]}" run --rm flyway validate
 "${stage[@]}" exec -T postgres sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+DO $
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.flyway_schema_history WHERE version='14' AND success)
+        OR EXISTS (SELECT 1 FROM public.flyway_schema_history WHERE NOT success)
+    THEN RAISE EXCEPTION 'Expected V14 schema not validated'; END IF;
+END $;
 SELECT extversion FROM pg_extension WHERE extname='vector';
 SELECT '[1,2,3]'::vector <-> '[1,2,4]'::vector;
 SQL
 "${stage[@]}" stop postgres
+printf 'RESTORE VERIFIED\n' > "$backup/RESTORE_VERIFIED"
 echo "RESTORE VERIFIED. Original database remains running; no volume removed."
 echo "Backup: $backup"

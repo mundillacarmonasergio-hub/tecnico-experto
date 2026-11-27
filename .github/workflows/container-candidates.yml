@@ -79,12 +79,13 @@ jobs:
           }
           trap cleanup EXIT
           "${old[@]}" up -d --wait postgres
-          "${old[@]}" run --rm flyway migrate
+          "${old[@]}" run --rm flyway -target=11 migrate
           "${old[@]}" exec -T postgres sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
           CREATE TABLE public.restore_probe(id integer PRIMARY KEY, payload text, embedding vector(3));
           INSERT INTO public.restore_probe VALUES(1, 'restore-check', '[1,2,3]');
           SQL
           bash scripts/migrate-hardened-db.sh --writers-stopped
+          test -f data/db-backups/hardened.*/RESTORE_VERIFIED
           DB_PORT=15432 docker compose -p tecnico-experto-restore -f docker-compose.yml up -d --wait postgres
           DB_PORT=15432 docker compose -p tecnico-experto-restore -f docker-compose.yml exec -T postgres sh -ec 'psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL' | grep -Fx 'restore-check|[1,2,3]'
           SELECT payload, embedding FROM public.restore_probe WHERE id=1;
