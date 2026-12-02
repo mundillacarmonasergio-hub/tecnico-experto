@@ -1,7 +1,7 @@
 # Compose adicional para ejecutar un warehouse separado del PostgreSQL operacional.
 services:
   warehouse:
-    image: postgres:16
+    image: postgres:19
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DW_DB_NAME:?falta DW_DB_NAME}
