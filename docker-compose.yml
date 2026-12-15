@@ -27,7 +27,7 @@ services:
     networks: [internal]
 
   flyway:
-    image: flyway/flyway:13.12.1@sha256:3b4fae57858ee25735230e42f426fd200144fedbe692ea7789aa3e50a7c11657
+    image: flyway/flyway:13.14.0@sha256:28aa7627cfdef45afd8a49d69db01f119a70b88feed109bf0a43ce44f3cbb213
     restart: "no"
     depends_on:
       postgres:
